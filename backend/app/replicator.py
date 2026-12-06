@@ -57,6 +57,9 @@ def run_once() -> dict:
     with SessionLocal() as db:
         state = replica.export_state(db)
     need = _call("POST", "/plan", json.dumps({"files": state["files"]}).encode())["need"]
+    # do secundário só vale o "have": caminho, tamanho e hash saem da NOSSA lista (nunca netin/ etc.)
+    mine = {f["path"]: f for f in state["files"]}
+    need = [{**mine[n["path"]], "have": int(n["have"])} for n in need if n.get("path") in mine]
     failed = 0
     for f in need:
         if _stop:
@@ -79,6 +82,10 @@ def main() -> None:
     enabled = bool(settings.replica_url) and not settings.is_secondary
     if enabled and len(settings.replica_token) < 32:
         logger.error("replica_disabled", reason="REPLICA_TOKEN precisa de 32+ caracteres")
+        enabled = False
+    if enabled and not settings.replica_url.startswith("https://"):
+        # leva hashes de senha e segredos de 2FA: nunca sem TLS
+        logger.error("replica_disabled", reason="REPLICA_URL precisa começar com https://")
         enabled = False
     if not enabled:
         logger.info("replica_disabled", reason="REPLICA_URL vazio ou este é o secundário")

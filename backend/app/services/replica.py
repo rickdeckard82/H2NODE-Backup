@@ -13,6 +13,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+from cryptography.fernet import InvalidToken
 from sqlalchemy import DateTime, delete, func, insert, select, text, update
 
 from app.core import crypto
@@ -101,8 +102,6 @@ def needed(files: list[dict]) -> list[dict]:
         p, size = store_file(str(f["path"])), int(f["size"])
         if p.is_file() and p.stat().st_size == size:
             continue
-        if p.exists():
-            storage.remove_tree(p)  # mudou no principal: manda de novo
         part = part_of(p)
         have = part.stat().st_size if part.is_file() else 0
         if have > size:
@@ -151,7 +150,10 @@ def apply_state(db, state: dict) -> dict:
             cur = local.get(r["id"])
             if name == "app_system_user":
                 if cur and cur.get("mfa_secret"):
-                    cur["mfa_secret"] = crypto.decrypt(cur["mfa_secret"])
+                    try:
+                        cur["mfa_secret"] = crypto.decrypt(cur["mfa_secret"])
+                    except InvalidToken:  # FERNET_KEY do secundário mudou: regrava com a atual
+                        cur["mfa_secret"] = None
                 if cur is not None and all(cur.get(k) == v for k, v in r.items()):
                     continue
                 if r.get("mfa_secret"):

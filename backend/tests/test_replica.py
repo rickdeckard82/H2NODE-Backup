@@ -1,5 +1,7 @@
 import hashlib
 
+import pytest
+
 from app.core.config import settings
 from app.core.crypto import decrypt, encrypt
 from app.models import Backup, BackupComponent, BackupStatus, Client, SystemRole, SystemUser
@@ -87,6 +89,13 @@ def test_replica_files_and_state(client, seeded, isolated_paths, monkeypatch):
     assert (sec / f["path"]).exists()
     assert replica.last_sync_at() is not None
 
+    # FERNET_KEY do secundário trocada: o segredo antigo não decifra e é regravado
+    seeded.query(SystemUser).one().mfa_secret = "lixo-de-outra-chave"
+    seeded.commit()
+    assert client.post("/api/replica/v1/sync", json=state, headers=AUTH).status_code == 200
+    seeded.expire_all()
+    assert decrypt(seeded.query(SystemUser).one().mfa_secret) == "JBSWY3DPEHPK3PXP"
+
     # estado vazio não apaga a réplica
     assert client.post("/api/replica/v1/sync", json={"client": []}, headers=AUTH).status_code == 409
 
@@ -118,3 +127,44 @@ def test_replicator_upload_resumes_in_chunks(isolated_paths, monkeypatch):
     monkeypatch.setattr(replicator, "_call", fake_call)
     replicator._upload({"path": "store/web01/r1/a.gpg", "size": 10, "have": 2, "sha256": None})
     assert calls == [("/files", 2, b"2345"), ("/files", 6, b"6789")]
+
+
+def test_needed_keeps_good_copy_until_new_one_checks_out(isolated_paths):
+    p = isolated_paths / "data" / "store" / "web01" / "r1" / "a.gpg"
+    p.parent.mkdir(parents=True)
+    p.write_bytes(b"integro")
+    # o principal agora tem o arquivo truncado: pede de novo, mas sem apagar a cópia boa
+    [n] = replica.needed([{"path": "store/web01/r1/a.gpg", "size": 3, "sha256": "0" * 64}])
+    assert n["have"] == 0 and p.read_bytes() == b"integro"
+    replica.part_of(p).write_bytes(b"cor")
+    with pytest.raises(ValueError):
+        replica.finish(p, "0" * 64)
+    assert p.read_bytes() == b"integro"
+
+
+def test_replicator_sends_only_its_own_files(isolated_paths, monkeypatch):
+    from contextlib import nullcontext
+
+    from app import replicator
+
+    data = isolated_paths / "data"
+    for rel in ("store/web01/r1/a.gpg", "netin/b1/senhas.cfg"):
+        (data / rel).parent.mkdir(parents=True, exist_ok=True)
+        (data / rel).write_bytes(b"conteudo")
+    mine = {"path": "store/web01/r1/a.gpg", "size": 8, "sha256": None}
+    sent = []
+
+    def fake_call(method, endpoint, body, ctype="application/json", **params):
+        if endpoint == "/plan":  # secundário malicioso pede um arquivo em claro
+            return {"need": [{"path": "netin/b1/senhas.cfg", "size": 8, "have": 0},
+                             {"path": mine["path"], "size": 999, "have": 0}]}
+        if endpoint == "/files":
+            sent.append((params["path"], params["size"]))
+            return {"have": params["offset"] + len(body)}
+        return {}
+
+    monkeypatch.setattr(replicator, "SessionLocal", lambda: nullcontext(None))
+    monkeypatch.setattr(replica, "export_state", lambda db: {"files": [mine]})
+    monkeypatch.setattr(replicator, "_call", fake_call)
+    assert replicator.run_once()["sent_files"] == 1
+    assert sent == [("store/web01/r1/a.gpg", 8)]
