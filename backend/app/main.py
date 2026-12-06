@@ -24,6 +24,7 @@ from app.api.routes import (
     ftp_accounts,
     health,
     monitoring,
+    replica,
     server,
     system_users,
 )
@@ -75,6 +76,24 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 
+_SECONDARY_WRITABLE = ("/api/auth/", "/api/replica/")
+
+
+class SecondaryReadOnlyMiddleware(BaseHTTPMiddleware):
+    """No secundário o painel só consulta e baixa: tudo vem do principal e seria sobrescrito."""
+
+    async def dispatch(self, request: Request, call_next):
+        if (settings.is_secondary and request.method in ("POST", "PUT", "PATCH", "DELETE")
+                and request.url.path.startswith("/api/")
+                and not request.url.path.startswith(_SECONDARY_WRITABLE)):
+            return JSONResponse(
+                status_code=status.HTTP_403_FORBIDDEN,
+                content={"detail": "servidor secundário: somente leitura — faça a alteração no principal"},
+            )
+        return await call_next(request)
+
+
+app.add_middleware(SecondaryReadOnlyMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(
     CORSMiddleware,
@@ -124,5 +143,6 @@ for r in (
     downloads.router,
     firmware.router,
     monitoring.router,
+    replica.router,
 ):
     app.include_router(r, prefix=_p)

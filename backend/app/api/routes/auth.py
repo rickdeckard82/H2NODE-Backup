@@ -39,7 +39,7 @@ from app.schemas.auth import (
     SessionOut,
 )
 from app.schemas.common import Message
-from app.services import audit, trusted_devices, twofactor
+from app.services import audit, replica, trusted_devices, twofactor
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -57,6 +57,9 @@ def _lockout_minutes(strikes: int) -> int:
 def me_out(user: SystemUser) -> MeOut:
     out = MeOut.model_validate(user)
     out.mfa_setup_required = mfa_setup_pending(user)
+    if settings.is_secondary:
+        out.replica_role = "secondary"
+        out.replica_last_sync_at = replica.last_sync_at()
     return out
 
 

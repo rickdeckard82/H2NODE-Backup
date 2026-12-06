@@ -24,6 +24,9 @@ export interface Me {
   /** o papel exige 2FA e a conta ainda não ativou (o painel só deixa ativar) */
   mfa_setup_required: boolean;
   last_login_at: string | null;
+  /** "secondary": este painel é a réplica só-leitura do servidor principal */
+  replica_role: "primary" | "secondary";
+  replica_last_sync_at: string | null;
 }
 
 export interface LoginResult {

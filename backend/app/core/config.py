@@ -13,6 +13,7 @@ _FILE_BACKED = (
     "DATABASE_URL",
     "BOOTSTRAP_ADMIN_PASSWORD",
     "BACKUP_KEY_PASSPHRASE",
+    "REPLICA_TOKEN",
 )
 
 
@@ -128,6 +129,19 @@ class Settings(BaseSettings):
     storage_snapshot_minutes: int = Field(default=60, alias="STORAGE_SNAPSHOT_MINUTES")
     # Margem além do intervalo esperado antes de marcar o cliente como atrasado.
     overdue_grace_minutes: int = Field(default=120, alias="OVERDUE_GRACE_MINUTES")
+
+    # ---- Servidor secundário (réplica) ----
+    # "primary" (normal) | "secondary": recebe a réplica do principal e o painel fica só leitura.
+    replica_role: str = Field(default="primary", alias="REPLICA_ROLE")
+    # Segredo compartilhado entre principal e secundário (mín. 32 caracteres; openssl rand -hex 32).
+    replica_token: str = Field(default="", alias="REPLICA_TOKEN")
+    # No principal: URL do secundário (https://backup2.exemplo.com). Vazio = não replica.
+    replica_url: str = Field(default="", alias="REPLICA_URL")
+    replica_interval_minutes: int = Field(default=15, ge=1, le=1440, alias="REPLICA_INTERVAL_MINUTES")
+
+    @property
+    def is_secondary(self) -> bool:
+        return self.replica_role.strip().lower() == "secondary"
 
     @property
     def net_host(self) -> str:

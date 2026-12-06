@@ -22,6 +22,7 @@ backup restaura de verdade e avisa (painel e Zabbix) quando algo falha ou atrasa
 | Restaurar um backup | [docs/restore.md](docs/restore.md) |
 | Fazer backup de switches, roteadores, OLTs e MikroTik | [docs/network-devices.md](docs/network-devices.md) |
 | Receber alertas no Zabbix | [docs/zabbix.md](docs/zabbix.md) |
+| Manter um servidor secundário (réplica) | [docs/replica.md](docs/replica.md) |
 | Compilar ou entender o cliente Windows | [windows-client/README.md](windows-client/README.md) |
 | Atualizar uma instalação antiga (Pulse Backup) | [docs/migracao-h2node.md](docs/migracao-h2node.md) |
 
@@ -36,6 +37,7 @@ origem, já preenchido com o endereço e a chave do seu servidor.
 | **sshd** | Recebe os uploads. Só chave pública; cada cliente fica preso (`rrsync -wo -no-del`) à própria pasta, **só escrita** — não lê, não lista, não apaga. |
 | **worker** | Recebe os uploads completos, confere tamanho/SHA-256, **decifra em streaming e testa o conteúdo** (tar íntegro, dump completo), aplica retenção, reverifica periodicamente e mede o disco. |
 | **puller** | Coletor: entra por SSH nos **MikroTik**, roda `/export`, cifra em memória com a chave pública e grava o `.gpg`. Único serviço com saída para a rede além do proxy; não tem a chave privada. |
+| **replicator** | Só no principal com `REPLICA_URL`: espelha no **servidor secundário** os `.gpg` (como estão, cifrados), os cadastros e os usuários do painel. Ver [docs/replica.md](docs/replica.md). |
 | **backend** | API de envio HTTPS do cliente Windows (só grava: cria execução, acrescenta bytes, fecha com o manifesto) e API do painel: login com senha (Argon2id) + 2FA opcional, papéis, auditoria, clientes, backups, dashboard. |
 | **frontend** | SPA servida por nginx (só em 127.0.0.1), encaminha `/api` ao backend. |
 | **proxy** | Caddy: HTTPS público com certificado **Let's Encrypt automático** para `PUBLIC_DOMAIN`. |

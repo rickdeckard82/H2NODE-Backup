@@ -29,6 +29,9 @@ class MeOut(BaseModel):
     # papel exige 2FA e a conta ainda não ativou: o painel só deixa ativar (ver deps)
     mfa_setup_required: bool = False
     last_login_at: UtcDatetime | None
+    # "secondary": o painel é a réplica só-leitura do principal (ver docs/replica.md)
+    replica_role: str = "primary"
+    replica_last_sync_at: UtcDatetime | None = None
 
 
 class MeUpdateIn(BaseModel):

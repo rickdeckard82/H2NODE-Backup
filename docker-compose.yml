@@ -56,6 +56,10 @@ x-backend-env: &backend-env
   FIRMWARE_MAX_MB: ${FIRMWARE_MAX_MB:-2048}
   PULL_CONCURRENCY: ${PULL_CONCURRENCY:-4}
   PULL_TIMEOUT_SECONDS: ${PULL_TIMEOUT_SECONDS:-60}
+  REPLICA_ROLE: ${REPLICA_ROLE:-primary}
+  REPLICA_URL: ${REPLICA_URL:-}
+  REPLICA_TOKEN: ${REPLICA_TOKEN:-}
+  REPLICA_INTERVAL_MINUTES: ${REPLICA_INTERVAL_MINUTES:-15}
 
 services:
   # ─────────────────────────── PostgreSQL ───────────────────────────
@@ -202,6 +206,27 @@ services:
     networks:
       - internal   # banco
       - egress     # equipamentos
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # ───────────── Replicador: espelha backups no servidor secundário ─────────────
+  # Só no principal e só com REPLICA_URL preenchido (senão fica parado). Lê os .gpg
+  # (só leitura) e o banco, e manda ao secundário por HTTPS. Ver docs/replica.md.
+  replicator:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    command: ["python", "-m", "app.replicator"]
+    environment:
+      <<: *backend-env
+    volumes:
+      - ${BACKUP_STORAGE_PATH:?set BACKUP_STORAGE_PATH}:/data:ro
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - internal   # banco
+      - egress     # servidor secundário
     depends_on:
       backend:
         condition: service_healthy

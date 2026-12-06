@@ -1,4 +1,4 @@
-export const APP_VERSION = "0.9.26";
+export const APP_VERSION = "0.9.27";
 
 export interface ChangelogEntry {
   version: string;
@@ -8,6 +8,13 @@ export interface ChangelogEntry {
 
 /** Mais recente primeiro. */
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "0.9.27",
+    date: "2026-12-06",
+    changes: [
+      "Servidor secundário: um segundo H2NODE Backup pode receber a réplica do principal (backups cifrados, servidores e equipamentos, histórico e usuários do painel, com o 2FA). O painel do secundário é igual ao do principal, mas só leitura: serve para consultar, baixar e restaurar se o principal cair. Configuração em docs/replica.md.",
+    ],
+  },
   {
     version: "0.9.26",
     date: "2026-11-19",

@@ -8,6 +8,7 @@ import { TwoFactorModal } from "../components/TwoFactorModal";
 import { Button } from "../components/ui";
 import { Waves } from "../components/Waves";
 import { ROLE_LABEL, useAuth, type Role } from "../lib/auth";
+import { useFmtDate } from "../lib/datetime";
 
 interface NavLeaf {
   to: string;
@@ -99,6 +100,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [twoFactor, setTwoFactor] = useState(false);
   const needsMfaNudge = !!user && (user.role === "admin" || user.role === "operator") && !user.mfa_enabled;
 
+  const fmtDate = useFmtDate();
   const canSee = (roles?: Role[]) => !roles || can(...roles);
 
   // grupos visíveis, já filtrados por permissão
@@ -337,6 +339,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               Ativar agora
             </button>
+          </div>
+        )}
+        {user?.replica_role === "secondary" && (
+          <div className="border-b border-sky-200 bg-sky-50 px-4 py-2 text-sm text-sky-800 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300">
+            <strong>Servidor secundário</strong> — réplica somente leitura do principal: consulte, baixe e restaure
+            backups; cadastros e alterações são feitos no principal. Última sincronização:{" "}
+            {user.replica_last_sync_at ? fmtDate(user.replica_last_sync_at) : "nunca"}.
           </div>
         )}
         <main className="mx-auto w-full max-w-[1600px] flex-1 p-4 sm:p-6 xl:px-8">{children}</main>

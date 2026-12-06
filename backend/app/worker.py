@@ -92,6 +92,8 @@ def prepare(db) -> None:
     """Estado consistente na partida: pastas dos clientes, authorized_keys e
     verificações que ficaram "running" num worker que morreu."""
     storage.ensure_layout()
+    if settings.is_secondary:
+        return  # réplica: não recebe nada de agentes/equipamentos (sem authorized_keys nem receivers)
     for c in db.execute(select(Client)).scalars():
         storage.ensure_client_dirs(c.slug)
     sshkeys.sync_authorized_keys(db)
@@ -184,6 +186,17 @@ def snapshot(db) -> None:
     db.commit()
 
 
+def cycle(db, keyring: gpg.PrivateKeyring) -> None:
+    # novos clientes cadastrados no painel desde o último ciclo
+    for c in db.execute(select(Client)).scalars():
+        storage.ensure_client_dirs(c.slug)
+    with task("recebendo backups dos agentes"):
+        ingest.scan(db)
+    with task("recebendo e cifrando arquivos FTP/TFTP"):
+        netingest.scan(db)
+    run_verifications(db, keyring)
+
+
 def main() -> None:
     configure_logging()
     signal.signal(signal.SIGTERM, _on_signal)
@@ -202,16 +215,11 @@ def main() -> None:
     while not _stop:
         try:
             with SessionLocal() as db:
-                # novos clientes cadastrados no painel desde o último ciclo
-                for c in db.execute(select(Client)).scalars():
-                    storage.ensure_client_dirs(c.slug)
-                with task("recebendo backups dos agentes"):
-                    ingest.scan(db)
-                with task("recebendo e cifrando arquivos FTP/TFTP"):
-                    netingest.scan(db)
-                run_verifications(db, keyring)
+                # réplica: arquivos, verificação e retenção vêm do principal (services/replica.py)
+                if not settings.is_secondary:
+                    cycle(db, keyring)
                 now = time.monotonic()
-                if now - last_housekeeping >= _HOUSEKEEPING_EVERY:
+                if not settings.is_secondary and now - last_housekeeping >= _HOUSEKEEPING_EVERY:
                     with task("aplicando a retenção"):
                         retention.apply_all(db)
                         retention.purge_quarantine()
