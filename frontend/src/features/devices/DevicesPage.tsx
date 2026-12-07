@@ -133,7 +133,7 @@ function DeviceConfigModal({ device, onClose }: { device: Client | null; onClose
 }
 
 export default function DevicesPage() {
-  const { can } = useAuth();
+  const { can, readOnly } = useAuth();
   const fmtDate = useFmtDate();
   const qc = useQueryClient();
   const [delFor, setDelFor] = useState<Client | null>(null);
@@ -184,7 +184,7 @@ export default function DevicesPage() {
     onError: (e) => toast("err", e instanceof ApiError ? e.detail : "Erro ao salvar"),
   });
 
-  const canEdit = can("operator");
+  const canEdit = can("operator") && !readOnly;
 
   return (
     <div>
@@ -300,7 +300,7 @@ export default function DevicesPage() {
                         </button>
                       </>
                     )}
-                    {can("admin") && (
+                    {can("admin") && !readOnly && (
                       <button
                         className="text-rose-600 hover:underline dark:text-rose-400"
                         onClick={() => {

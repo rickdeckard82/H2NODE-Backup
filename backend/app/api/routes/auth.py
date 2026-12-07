@@ -91,10 +91,13 @@ def _register_failure(db: Session, request: Request, user: SystemUser | None, us
 
 
 def _mfa_code_ok(user: SystemUser, code: str) -> bool:
-    """Aceita um TOTP válido OU consome (uso único) um código de recuperação."""
-    if user.mfa_secret and twofactor.verify_code(decrypt(user.mfa_secret), code):
+    """Aceita um TOTP válido e ainda não usado OU consome (uso único) um código de recuperação."""
+    step = user.mfa_secret and twofactor.verify_code(decrypt(user.mfa_secret), code, user.mfa_last_step)
+    if step:
+        user.mfa_last_step = step
         return True
-    return twofactor.consume_recovery_code(user, code)
+    # no secundário o código gasto voltaria na próxima sincronização: só no principal
+    return not settings.is_secondary and twofactor.consume_recovery_code(user, code)
 
 
 def _gc_refresh_tokens(db: Session) -> None:
@@ -380,9 +383,11 @@ def enable_mfa(
         raise HTTPException(status.HTTP_409_CONFLICT, "2FA já está ativo")
     if not user.mfa_secret:
         raise HTTPException(status.HTTP_409_CONFLICT, "inicie o setup em /auth/mfa/setup primeiro")
-    if not twofactor.verify_code(decrypt(user.mfa_secret), body.code):
+    step = twofactor.verify_code(decrypt(user.mfa_secret), body.code)
+    if step is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "código de 2FA inválido")
     user.mfa_enabled = True
+    user.mfa_last_step = step
     codes = twofactor.issue_recovery_codes(user)
     audit.record(db, action="enable_mfa", entity_type="system_user", entity_id=user.id,
                  actor_id=user.id, actor_username=user.username, ip_address=client_ip(request))

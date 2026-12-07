@@ -57,9 +57,7 @@ def _replica(db: Session, now: datetime) -> ReplicaInfo | None:
     url = settings.replica_url.rstrip("/")
     r = db.get(ReplicaStatus, 1)
     if r is None:
-        return ReplicaInfo(url=url, online=False, state="unknown", reachable=False, checked_at=None,
-                           last_seen_at=None, cycle_started_at=None, last_ok_at=None,
-                           last_error_at=None, last_error=None)
+        return ReplicaInfo(url=url, online=False, state="unknown", reachable=False)
     return ReplicaInfo(
         url=url, online=now - r.last_seen_at <= timedelta(minutes=5), state=r.state,
         reachable=r.sec_reachable, checked_at=r.sec_checked_at, last_seen_at=r.last_seen_at,
@@ -194,6 +192,5 @@ def dashboard(
         worker=WorkerInfo(online=online, last_seen_at=ws.last_seen_at if ws else None,
                           deep_verify=bool(ws and ws.deep_verify), message=ws.message if ws else None,
                           busy_with=ws.busy_with if ws else None, busy_since=ws.busy_since if ws else None),
-        replica_role="secondary" if settings.is_secondary else "primary",
         replica=_replica(db, now),
     )

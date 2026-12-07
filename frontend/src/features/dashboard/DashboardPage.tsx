@@ -15,6 +15,7 @@ import { RefreshButton } from "../../components/RefreshButton";
 import { BackupStatusBadge, HealthBadge, VerifyBadge } from "../../components/status";
 import { Badge, Card, PageHeader, Spinner } from "../../components/ui";
 import { api } from "../../lib/api";
+import { useAuth } from "../../lib/auth";
 import { useFmtDate } from "../../lib/datetime";
 import { fmtAgo, fmtBytes } from "../../lib/format";
 import type { BackupStatus, Health, VerifyStatus } from "../../lib/types";
@@ -62,7 +63,6 @@ interface Dashboard {
     busy_with?: string | null;
     busy_since?: string | null;
   };
-  replica_role?: "primary" | "secondary";
   replica?: Replica | null;
 }
 
@@ -229,6 +229,7 @@ const PERIODS = [7, 30, 90];
 
 export default function DashboardPage() {
   const fmtDate = useFmtDate();
+  const { readOnly } = useAuth();
   const [days, setDays] = useState(30);
   const q = useQuery({
     queryKey: ["dashboard", days],
@@ -285,7 +286,7 @@ export default function DashboardPage() {
               Worker: {d.worker.busy_with} desde {fmtDate(d.worker.busy_since)}
             </div>
           )}
-          {d.worker.online && !d.worker.deep_verify && d.replica_role !== "secondary" && (
+          {d.worker.online && !d.worker.deep_verify && !readOnly && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
               Verificação profunda desligada — o worker confere hash e chave de destino, mas não decifra
               para testar o conteúdo. {d.worker.message}

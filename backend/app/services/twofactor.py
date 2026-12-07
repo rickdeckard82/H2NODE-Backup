@@ -1,6 +1,8 @@
 """2FA para usuários do painel: TOTP (RFC 6238) + códigos de recuperação."""
 
+import hmac
 import secrets
+from datetime import UTC, datetime
 
 import pyotp
 import segno
@@ -30,12 +32,18 @@ def qr_data_uri(otpauth_uri: str) -> str:
     return segno.make(otpauth_uri, error="m").svg_data_uri(scale=4, border=2)
 
 
-def verify_code(secret: str, code: str) -> bool:
+def verify_code(secret: str, code: str, after_step: int | None = None) -> int | None:
+    """Intervalo de 30 s do código aceito (None = inválido). Com `after_step`, esse intervalo e
+    os anteriores são recusados: o mesmo código não serve duas vezes."""
     code = code.strip().replace(" ", "")
     if not code.isdigit():
-        return False
-    # valid_window=1 tolera deriva de ±30s entre o relógio do servidor e do app.
-    return pyotp.totp.TOTP(secret).verify(code, valid_window=1)
+        return None
+    totp = pyotp.TOTP(secret)
+    now = totp.timecode(datetime.now(UTC))
+    for step in (now - 1, now, now + 1):  # tolera deriva de ±30 s entre o servidor e o app
+        if (after_step is None or step > after_step) and hmac.compare_digest(totp.generate_otp(step), code):
+            return step
+    return None
 
 
 def _new_recovery_code() -> str:

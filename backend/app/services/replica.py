@@ -18,23 +18,32 @@ from cryptography.fernet import InvalidToken
 from sqlalchemy import DateTime, delete, func, insert, select, text, update
 
 from app.core import crypto
+from app.core.config import settings
 from app.core.security import utcnow
 from app.models import Backup, BackupComponent, Base, Client
 from app.services import storage
 from app.services.ingest import sha256_file
 
-# Pais antes dos filhos (inserção); o inverso na remoção.
-TABLES = ("app_system_user", "app_mfa_recovery_code", "client", "backup", "backup_component")
-# Colunas que cada servidor mantém para si (bloqueio de login) ou cadastros que não vão à réplica.
+# Pais antes dos filhos (inserção); o inverso na remoção. Tudo o que o secundário precisa para
+# virar principal só trocando REPLICA_ROLE no .env.
+TABLES = ("app_system_user", "app_mfa_recovery_code", "ftp_account", "device_credential", "client",
+          "backup", "backup_component", "firmware_settings", "firmware_note", "monitoring_settings")
+# Colunas que cada servidor mantém para si (bloqueio de login).
 _LOCAL = {
-    "app_system_user": {"last_login_at", "failed_login_count", "locked_until", "lockout_strikes"},
-    "client": {"ftp_account_id", "pull_credential_id"},
+    "app_system_user": {"last_login_at", "failed_login_count", "locked_until", "lockout_strikes",
+                        "mfa_last_step"},
 }
+# Cifradas com a FERNET_KEY de cada servidor: viajam abertas (só dentro do HTTPS) e são recifradas.
+_SECRET = {"app_system_user": "mfa_secret", "device_credential": "password_enc"}
 _LAST_SYNC = ".replica-last-sync"
 
 
 def _table(name: str):
     return Base.metadata.tables[name]
+
+
+def _pk(t) -> str:  # noqa: ANN001
+    return next(iter(t.primary_key.columns)).name  # firmware_note usa o nome do arquivo
 
 
 def _jsonable(v):
@@ -53,12 +62,12 @@ def export_state(db) -> dict:
         t, skip = _table(name), _LOCAL.get(name, set())
         out[name] = [
             {k: _jsonable(v) for k, v in r.items() if k not in skip}
-            for r in db.execute(select(t).order_by(t.c.id)).mappings()
+            for r in db.execute(select(t).order_by(t.c[_pk(t)])).mappings()
         ]
-    # cada servidor tem a sua FERNET_KEY: o segredo do 2FA viaja aberto (só dentro do HTTPS)
-    for u in out["app_system_user"]:
-        if u.get("mfa_secret"):
-            u["mfa_secret"] = crypto.decrypt(u["mfa_secret"])
+    for name, col in _SECRET.items():
+        for r in out[name]:
+            if r.get(col):
+                r[col] = crypto.decrypt(r[col])
     out["files"] = _files(db)
     return out
 
@@ -135,47 +144,70 @@ def _parse(t, row: dict) -> dict:
 def apply_state(db, state: dict) -> dict:
     if not state.get("client") and db.scalar(select(func.count()).select_from(Client)):
         raise ValueError("o principal mandou zero clientes; recusado para não esvaziar a réplica")
-    rows = {n: [_parse(_table(n), r) for r in state.get(n, [])] for n in TABLES}
+    if "backup" in state:
+        _check_mass_delete(db, state["backup"])
+    # tabela ausente = principal de versão mais antiga: fica como está (nada é apagado)
+    names = [n for n in TABLES if n in state]
+    rows = {n: [_parse(_table(n), r) for r in state[n]] for n in names}
 
-    for name in reversed(TABLES):
-        t = _table(name)
-        gone = {i for (i,) in db.execute(select(t.c.id))} - {r["id"] for r in rows[name]}
-        if gone:
-            db.execute(delete(t).where(t.c.id.in_(gone)))
+    for name in reversed(names):
+        t, pk = _table(name), _pk(_table(name))
+        gone = {i for (i,) in db.execute(select(t.c[pk]))} - {r[pk] for r in rows[name]}
+        if not gone:
+            continue
+        # quem aponta para o que vai sumir (ex.: MikroTik -> credencial apagada no principal) solta
+        # a referência; o valor certo volta logo abaixo, com o resto da linha
+        for other in names:
+            for fk in _table(other).foreign_keys:
+                if fk.column.table is t and fk.parent.nullable:
+                    db.execute(update(_table(other)).where(fk.parent.in_(gone))
+                               .values({fk.parent.name: None}))
+        db.execute(delete(t).where(t.c[pk].in_(gone)))
 
     changed = 0
-    for name in TABLES:
-        t = _table(name)
-        local = {r["id"]: dict(r) for r in db.execute(select(t)).mappings()}
+    for name in names:
+        t, pk, sec = _table(name), _pk(_table(name)), _SECRET.get(name)
+        local = {r[pk]: dict(r) for r in db.execute(select(t)).mappings()}
         for r in rows[name]:
-            cur = local.get(r["id"])
-            if name == "app_system_user":
-                if cur and cur.get("mfa_secret"):
-                    try:
-                        cur["mfa_secret"] = crypto.decrypt(cur["mfa_secret"])
-                    except InvalidToken:  # FERNET_KEY do secundário mudou: regrava com a atual
-                        cur["mfa_secret"] = None
-                if cur is not None and all(cur.get(k) == v for k, v in r.items()):
-                    continue
-                if r.get("mfa_secret"):
-                    r = {**r, "mfa_secret": crypto.encrypt(r["mfa_secret"])}
-            elif cur is not None and all(cur.get(k) == v for k, v in r.items()):
+            cur = local.get(r[pk])
+            if sec and cur and cur.get(sec):
+                try:
+                    cur[sec] = crypto.decrypt(cur[sec])
+                except InvalidToken:  # FERNET_KEY do secundário mudou: regrava com a atual
+                    cur[sec] = None
+            if cur is not None and all(cur.get(k) == v for k, v in r.items()):
                 continue
+            if sec and r.get(sec):
+                r = {**r, sec: crypto.encrypt(r[sec])}
             if cur is None:
                 db.execute(insert(t).values(**r))
             else:
-                db.execute(update(t).where(t.c.id == r["id"]).values(**r))
+                db.execute(update(t).where(t.c[pk] == r[pk]).values(**r))
             changed += 1
 
     if db.bind.dialect.name == "postgresql":
         # ids vêm do principal: acerta as sequências (o secundário pode virar principal)
-        for name in TABLES:
-            db.execute(text(f"SELECT setval(pg_get_serial_sequence('{name}', 'id'), "
-                            f"COALESCE((SELECT MAX(id) FROM {name}), 0) + 1, false)"))
+        for name in names:
+            if _pk(_table(name)) == "id":
+                db.execute(text(f"SELECT setval(pg_get_serial_sequence('{name}', 'id'), "
+                                f"COALESCE((SELECT MAX(id) FROM {name}), 0) + 1, false)"))
     db.commit()
     removed = _prune_store(db)
     (storage.root() / _LAST_SYNC).write_text(utcnow().isoformat())
     return {"changed": changed, "removed_runs": removed}
+
+
+def _check_mass_delete(db, backups: list[dict]) -> None:
+    """Banco do principal restaurado de um dump antigo não pode levar junto os backups novos daqui."""
+    here = set(db.scalars(select(Backup.storage_path).where(
+        Backup.deleted_at.is_(None), Backup.storage_path.is_not(None))))
+    there = {b["storage_path"] for b in backups if b.get("storage_path") and not b.get("deleted_at")}
+    gone = len(here - there)
+    if len(here) >= 20 and gone * 100 > len(here) * settings.replica_max_delete_pct:
+        raise ValueError(
+            f"a sincronização apagaria {gone} de {len(here)} backups guardados aqui (mais de "
+            f"{settings.replica_max_delete_pct}%); recusada. Se for intencional, aumente "
+            "REPLICA_MAX_DELETE_PCT no .env do secundário")
 
 
 def _prune_store(db) -> int:

@@ -36,7 +36,7 @@ const empty: FormState = {
 };
 
 export default function SystemUsersPage() {
-  const { user } = useAuth();
+  const { user, readOnly } = useAuth();
   const fmtDate = useFmtDate();
   const qc = useQueryClient();
   const toast = useToast();
@@ -92,8 +92,12 @@ export default function SystemUsersPage() {
     <div>
       <PageHeader
         title="Usuários do painel"
-        subtitle="Quem pode acessar este painel"
-        actions={<Button onClick={() => setForm({ ...empty })}>Novo usuário</Button>}
+        subtitle={
+          readOnly
+            ? "Quem pode acessar este painel — sincronizado do servidor principal; cadastre e altere lá"
+            : "Quem pode acessar este painel"
+        }
+        actions={!readOnly && <Button onClick={() => setForm({ ...empty })}>Novo usuário</Button>}
       />
 
       <Card className="mb-3">
@@ -148,46 +152,48 @@ export default function SystemUsersPage() {
                 </td>
                 <td className="td">{fmtDate(u.last_login_at)}</td>
                 <td className="td text-right">
-                  <div className="flex justify-end gap-2">
-                    <button
-                      className="text-brand-600 hover:underline dark:text-brand-400"
-                      onClick={() =>
-                        setForm({
-                          id: u.id,
-                          username: u.username,
-                          email: u.email,
-                          full_name: u.full_name,
-                          role: u.role,
-                          is_active: u.is_active,
-                          timezone: u.timezone ?? DEFAULT_TZ,
-                          password: "",
-                        })
-                      }
-                    >
-                      Editar
-                    </button>
-                    {u.mfa_enabled && u.id !== user?.id && (
+                  {!readOnly && (
+                    <div className="flex justify-end gap-2">
                       <button
-                        className="text-amber-600 hover:underline dark:text-amber-400"
-                        onClick={() => {
-                          if (confirm(`Resetar o 2FA de ${u.username}? A pessoa terá que configurar de novo.`))
-                            resetMfa.mutate(u);
-                        }}
+                        className="text-brand-600 hover:underline dark:text-brand-400"
+                        onClick={() =>
+                          setForm({
+                            id: u.id,
+                            username: u.username,
+                            email: u.email,
+                            full_name: u.full_name,
+                            role: u.role,
+                            is_active: u.is_active,
+                            timezone: u.timezone ?? DEFAULT_TZ,
+                            password: "",
+                          })
+                        }
                       >
-                        Resetar 2FA
+                        Editar
                       </button>
-                    )}
-                    {u.id !== user?.id && (
-                      <button
-                        className="text-rose-600 hover:underline dark:text-rose-400"
-                        onClick={() => {
-                          if (confirm(`Remover ${u.username}?`)) remove.mutate(u);
-                        }}
-                      >
-                        Excluir
-                      </button>
-                    )}
-                  </div>
+                      {u.mfa_enabled && u.id !== user?.id && (
+                        <button
+                          className="text-amber-600 hover:underline dark:text-amber-400"
+                          onClick={() => {
+                            if (confirm(`Resetar o 2FA de ${u.username}? A pessoa terá que configurar de novo.`))
+                              resetMfa.mutate(u);
+                          }}
+                        >
+                          Resetar 2FA
+                        </button>
+                      )}
+                      {u.id !== user?.id && (
+                        <button
+                          className="text-rose-600 hover:underline dark:text-rose-400"
+                          onClick={() => {
+                            if (confirm(`Remover ${u.username}?`)) remove.mutate(u);
+                          }}
+                        >
+                          Excluir
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </td>
               </tr>
             ))}

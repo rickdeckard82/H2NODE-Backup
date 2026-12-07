@@ -15,6 +15,8 @@ interface NavLeaf {
   label: string;
   icon: IconName;
   roles?: Role[];
+  /** escondido no secundário (nada ali é replicado) */
+  primaryOnly?: boolean;
   /** só ativo no caminho exato (ex.: /mikrotik não acende em /mikrotik/backups) */
   end?: boolean;
 }
@@ -33,17 +35,23 @@ const NAV: NavEntry[] = [
   { to: "/", label: "Painel", icon: "home" },
   { to: "/clients", label: "Servidores", icon: "server" },
   { to: "/devices", label: "FTP/TFTP", icon: "router" },
-  { to: "/firmware", label: "FTP Firmwares", icon: "hardDrive" },
+  { to: "/firmware", label: "FTP Firmwares", icon: "hardDrive", primaryOnly: true },
   { to: "/backups", label: "Backups", icon: "archive" },
   { to: "/accounts", label: "Contas cPanel", icon: "database" },
-  { to: "/downloads", label: "Downloads", icon: "download" },
+  { to: "/downloads", label: "Downloads", icon: "download", primaryOnly: true },
   {
     label: "MikroTik",
     icon: "router",
     children: [
       { to: "/mikrotik", label: "Hosts", icon: "router", end: true },
       { to: "/mikrotik/backups", label: "Backups", icon: "archive" },
-      { to: "/mikrotik/credentials", label: "Usuário de acesso", icon: "key", roles: ["admin", "operator"] },
+      {
+        to: "/mikrotik/credentials",
+        label: "Usuário de acesso",
+        icon: "key",
+        roles: ["admin", "operator"],
+        primaryOnly: true,
+      },
     ],
   },
   {
@@ -84,7 +92,7 @@ const leafClass = (isActive: boolean, extra = "") =>
   } ${extra}`;
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user, logout, can } = useAuth();
+  const { user, logout, can, readOnly } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -102,13 +110,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     !!user && user.replica_role !== "secondary" && (user.role === "admin" || user.role === "operator") && !user.mfa_enabled;
 
   const fmtDate = useFmtDate();
-  const canSee = (roles?: Role[]) => !roles || can(...roles);
+  const canSee = (l: NavLeaf) => (!l.roles || can(...l.roles)) && !(l.primaryOnly && readOnly);
 
-  // grupos visíveis, já filtrados por permissão
+  // grupos visíveis, já filtrados por permissão (e, no secundário, sem o que não é replicado)
   const entries: NavEntry[] = NAV.map((e) => {
     if (!isGroup(e)) return e;
-    return { ...e, children: e.children.filter((c) => canSee(c.roles)) };
-  }).filter((e) => !isGroup(e) || e.children.length > 0);
+    return { ...e, children: e.children.filter(canSee) };
+  }).filter((e) => (isGroup(e) ? e.children.length > 0 : canSee(e)));
 
   // grupos começam abertos; o toggle apenas recolhe/expande
   const isOpen = (g: NavGroup) => !collapsed[g.label];

@@ -6,6 +6,7 @@ Uso: python -m app.replicator
 
 import json
 import signal
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -176,6 +177,13 @@ def run_once() -> dict:
             "partial_syncs": synced_partial, **res}
 
 
+def _heartbeat_loop() -> None:
+    """Sinal de vida a cada 30 s, também enquanto espera um hash ou um /sync longo no secundário."""
+    while not _stop:
+        _status()
+        time.sleep(30)
+
+
 def main() -> None:
     configure_logging()
     signal.signal(signal.SIGTERM, _on_signal)
@@ -190,6 +198,8 @@ def main() -> None:
         enabled = False
     if not enabled:
         logger.info("replica_disabled", reason="REPLICA_URL vazio ou este é o secundário")
+    else:
+        threading.Thread(target=_heartbeat_loop, name="heartbeat", daemon=True).start()
     while not _stop:
         if enabled:
             started = time.monotonic()
@@ -199,11 +209,9 @@ def main() -> None:
             except Exception as exc:  # noqa: BLE001  (secundário fora do ar: tenta no próximo ciclo)
                 logger.error("replica_failed", error=str(exc))
                 _status(state="error", last_error_at=utcnow(), last_error=str(exc)[:500], current_file=None)
-        for sec in range(settings.replica_interval_minutes * 60):
+        for _ in range(settings.replica_interval_minutes * 60):
             if _stop:
                 break
-            if enabled and sec and sec % 60 == 0:
-                _status()  # sinal de vida enquanto espera o próximo ciclo
             time.sleep(1)
 
 

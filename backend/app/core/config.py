@@ -138,6 +138,9 @@ class Settings(BaseSettings):
     # No principal: URL do secundário (https://backup2.exemplo.com). Vazio = não replica.
     replica_url: str = Field(default="", alias="REPLICA_URL")
     replica_interval_minutes: int = Field(default=15, ge=1, le=1440, alias="REPLICA_INTERVAL_MINUTES")
+    # No secundário: recusa a sincronização que apagaria mais que esta % dos backups guardados
+    # (ex.: banco do principal restaurado de um dump antigo). 100 = aceita qualquer remoção.
+    replica_max_delete_pct: int = Field(default=20, ge=0, le=100, alias="REPLICA_MAX_DELETE_PCT")
 
     @property
     def is_secondary(self) -> bool:

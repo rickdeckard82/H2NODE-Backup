@@ -413,3 +413,18 @@ def test_accounts_search_and_history(auth_client, seeded, keys, tmp_path):
     assert auth_client.get("/api/backups", params={"q": "abc"}).json()["total"] == 1
     assert auth_client.get("/api/backups", params={"q": "cliente1"}).json()["total"] == 2
     assert auth_client.get("/api/backups", params={"q": "inexistente"}).json()["total"] == 0
+
+
+def test_ingest_puts_run_back_when_db_commit_fails(db, web01, keys, tmp_path, monkeypatch):
+    d = upload("web01", "run-db", [("mysql", "app", "01-mysql-app.sql.gz.gpg", GOOD_SQL)],
+               keys["server"][0], tmp_path)
+
+    def boom():
+        raise RuntimeError("banco fora do ar")
+
+    with monkeypatch.context() as m:
+        m.setattr(db, "commit", boom)
+        ingest.scan(db)  # o erro é registrado e a fila segue
+    assert d.is_dir()  # voltou para incoming/: o próximo ciclo tenta de novo
+    assert not (Path(settings.storage_path) / "store" / "web01" / "run-db").exists()
+    assert ingest.scan(db) == 1 and db.query(Backup).one().run_name == "run-db"

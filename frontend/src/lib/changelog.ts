@@ -15,6 +15,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Painel do principal: com a réplica ativa, um cartão \"Servidor secundário\" mostra se ele está em dia, sincronizando (com o progresso do envio) ou com falha, a última sincronização e o disco do secundário (usado, livre e total).",
       "Réplica: o replicator registra no log o início do ciclo, cada arquivo enviado e o percentual dos arquivos grandes, e durante uma carga longa sincroniza o banco a cada 10 minutos, para o painel do secundário ir mostrando o que já chegou.",
       "Painel do secundário: o aviso de verificação profunda desligada não aparece mais lá, porque a verificação é feita no principal e o resultado vem com a réplica.",
+      "Réplica: as contas FTP, os usuários de acesso do MikroTik, o FTP de firmwares e o Zabbix também vão para o secundário. Se o principal cair, basta trocar REPLICA_ROLE para primary no .env do secundário. As chaves GPG e a chave de host do SSH são copiadas uma vez na instalação (docs/replica.md).",
+      "Réplica: o secundário recusa uma sincronização que apagaria mais de 20% dos backups guardados lá (por exemplo, com o banco do principal restaurado de um dump antigo). Ajuste em REPLICA_MAX_DELETE_PCT. Arquivos muito grandes não travam mais a conferência final no secundário.",
+      "Segurança: um código do app autenticador só vale uma vez (antes podia ser repetido por até 90 segundos), e no secundário os códigos de recuperação não são aceitos, porque o código gasto voltaria na sincronização seguinte.",
+      "Recebimento: se o banco falhar no instante de registrar um backup, a execução volta para a fila e é registrada no ciclo seguinte, em vez de ficar guardada sem aparecer no painel.",
+      "Painel do secundário: não pede mais para ativar o 2FA (a conta vem do principal) e esconde o que só se altera no principal: cadastro e edição de servidores, equipamentos, MikroTiks e usuários, FTP Firmwares, Downloads e usuários de acesso do MikroTik.",
     ],
   },
   {

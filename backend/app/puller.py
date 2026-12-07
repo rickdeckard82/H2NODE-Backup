@@ -27,6 +27,8 @@ def _on_signal(signum, _frame) -> None:  # noqa: ANN001
 
 
 def run_once(db, pool: ThreadPoolExecutor) -> int:
+    if settings.is_secondary:
+        return 0  # réplica: tem as credenciais, mas quem coleta é o principal
     jobs = mikrotik.claim_due(db)
     if not jobs:
         return 0

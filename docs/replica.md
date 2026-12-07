@@ -7,7 +7,9 @@ Um segundo H2NODE Backup que recebe do principal, a cada `REPLICA_INTERVAL_MINUT
   Nada é decifrado no caminho nem no secundário;
 - os **servidores e equipamentos** cadastrados, o **histórico de backups** (com componentes,
   status e verificação);
-- os **usuários do painel**, com senha, papel e 2FA (segredo e códigos de recuperação).
+- os **usuários do painel**, com senha, papel e 2FA (segredo e códigos de recuperação);
+- as **configurações**: contas FTP, usuários de acesso do MikroTik (senha recifrada com a
+  `FERNET_KEY` do secundário), FTP de firmwares (acesso e comentários) e Zabbix (token e redes).
 
 O painel do secundário é o mesmo do principal, com uma faixa azul no topo
 ("Servidor secundário") e **só leitura**: dá para entrar, consultar, **baixar** e
@@ -15,9 +17,10 @@ O painel do secundário é o mesmo do principal, com uma faixa azul no topo
 recusadas, porque o próximo ciclo as sobrescreveria — altere no principal. Senha, 2FA e fuso da
 própria conta também vêm do principal: trocá-los no secundário vale só até a próxima sincronização.
 
-O que **não** vai para o secundário: contas FTP, credenciais MikroTik, firmwares, configurações
-do Zabbix, auditoria e sessões. O secundário também não recebe nada de agentes ou equipamentos
-(worker, sshd, FTP/TFTP e coletor ficam ociosos).
+O que **não** vai para o secundário: os arquivos de firmware, a auditoria e as sessões. As
+chaves (GPG e a chave de host do SSH) são copiadas uma vez na instalação (passo 2 abaixo). O
+secundário também não recebe nada de agentes ou equipamentos e não coleta os MikroTiks (worker,
+sshd, FTP/TFTP e coletor ficam ociosos), mesmo tendo as credenciais.
 
 ## Como funciona
 
@@ -34,23 +37,45 @@ autenticado com `REPLICA_TOKEN`:
 4. `GET /api/replica/v1/status` — disco do secundário (total, usado, livre), bytes em `store/` e a
    última sincronização. Consultado no início e no fim de cada ciclo e a cada minuto durante o envio.
 
-Proteção: se o principal mandar **zero clientes** com o secundário tendo algum (banco do principal
-vazio ou reinstalado), a sincronização é recusada e nada é apagado.
+Proteções:
+
+- se o principal mandar **zero clientes** com o secundário tendo algum (banco do principal vazio
+  ou reinstalado), a sincronização é recusada e nada é apagado;
+- se a sincronização apagaria mais de `REPLICA_MAX_DELETE_PCT` (padrão 20%) dos backups guardados
+  no secundário, por exemplo com o banco do principal restaurado de um dump antigo, ela é recusada
+  (`replica_failed` com o motivo no log do principal). Se a remoção for intencional, aumente o valor
+  no `.env` do **secundário** (100 = sem trava), `docker compose up -d` e volte ao valor depois.
 
 ## Instalação
 
 1. Instale o secundário como o principal ([deploy.md](deploy.md)), com seu próprio domínio e
-   certificado. Use **a mesma chave pública GPG** (`secrets/backup-key.pub.asc`) — a privada só é
-   necessária onde for decifrar.
-2. Gere o token (o mesmo nos dois): `openssl rand -hex 32`.
-3. `.env` do **secundário**:
+   certificado.
+2. Copie as **chaves** do principal (uma vez; elas não mudam):
+   - **GPG:** a pasta `secrets/` inteira (a pública cifra; a privada, em `secrets/private/`, só é
+     usada depois de promover, para a verificação profunda — sem ela o secundário só não verifica);
+   - **chave de host do SSH**, para os agentes (que conferem a chave do servidor) aceitarem o
+     secundário depois de promovido:
+
+     ```bash
+     # no principal
+     docker run --rm -v h2node-backup_ssh_hostkeys:/k alpine tar czf - -C /k . > hostkeys.tgz
+     # copie hostkeys.tgz para o secundário e, lá:
+     docker compose stop sshd
+     docker run --rm -i -v h2node-backup_ssh_hostkeys:/k alpine sh -c 'rm -f /k/*; tar xzf - -C /k' < hostkeys.tgz
+     docker compose up -d sshd && rm hostkeys.tgz
+     ```
+
+     Com `VOLUME_PREFIX` diferente no `.env`, troque `h2node-backup` pelo prefixo. Confira em
+     **Chaves e servidor** que o fingerprint do host ficou igual nos dois.
+3. Gere o token (o mesmo nos dois): `openssl rand -hex 32`.
+4. `.env` do **secundário**:
 
    ```bash
    REPLICA_ROLE=secondary
    REPLICA_TOKEN=<token>
    ```
 
-4. `.env` do **principal**:
+5. `.env` do **principal**:
 
    ```bash
    REPLICA_URL=https://backup2.example.com
@@ -58,10 +83,10 @@ vazio ou reinstalado), a sincronização é recusada e nada é apagado.
    REPLICA_INTERVAL_MINUTES=15
    ```
 
-5. `docker compose up -d --build` nos dois. No secundário, libere a 443 no ufw para o IP do
+6. `docker compose up -d --build` nos dois. No secundário, libere a 443 no ufw para o IP do
    principal (e para quem for usar o painel); as portas de recepção (2222, 21, 69) não precisam
    ficar abertas.
-6. Acompanhe no **painel do principal**: o cartão "Servidor secundário" mostra o estado
+7. Acompanhe no **painel do principal**: o cartão "Servidor secundário" mostra o estado
    (em dia, sincronizando com o progresso, falha, fora do ar ou replicator parado), a última
    sincronização e o disco do secundário. No log, `docker compose logs -f replicator`:
    `replica_started` (quantos arquivos e bytes faltam), `replica_file_sent` a cada arquivo,
@@ -78,7 +103,8 @@ inicial do secundário deixa de existir, se não estiver lá).
 - **Só restaurar:** entre no painel do secundário com o seu usuário do principal, baixe o backup e
   decifre ([restore.md](restore.md)).
 - **Promover o secundário:** troque `REPLICA_ROLE=secondary` por `primary` (e esvazie
-  `REPLICA_URL`), `docker compose up -d`, aponte o DNS/`SSH_PUBLIC_HOST` para ele e coloque a
-  chave privada em `secrets/private/` se quiser a verificação profunda. As chaves SSH dos agentes
-  e os tokens dos clientes Windows já vieram do principal; refaça no painel as contas FTP e as
-  credenciais MikroTik, que não são replicadas.
+  `REPLICA_URL`), `docker compose up -d` e aponte o DNS/`SSH_PUBLIC_HOST` para ele. Já está tudo
+  lá: servidores, equipamentos, usuários, contas FTP, usuários de acesso do MikroTik, FTP de
+  firmwares, Zabbix, as chaves SSH dos agentes e os tokens dos clientes Windows. O coletor volta
+  a buscar os MikroTiks e os receptores FTP/TFTP voltam a aceitar os equipamentos. Só os arquivos
+  de firmware precisam ser enviados de novo.

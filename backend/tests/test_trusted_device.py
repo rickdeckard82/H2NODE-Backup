@@ -1,6 +1,7 @@
 """2FA: "lembrar este dispositivo" dispensa só o código, por TRUSTED_DEVICE_DAYS, no mesmo
 navegador e para a mesma conta; cai ao trocar a senha, desativar o 2FA ou esquecer."""
 
+import time
 from datetime import timedelta
 
 import pyotp
@@ -23,9 +24,11 @@ def _login(client, username: str = "operador", password: str = ADMIN_PW) -> dict
     return r.json()
 
 
-def _verify(client, token: str, secret: str, remember: bool) -> None:
+def _verify(client, token: str, secret: str, remember: bool, step: int = 0) -> None:
+    # step=1: código do próximo intervalo de 30 s (o mesmo código não entra duas vezes)
+    code = pyotp.TOTP(secret).at(time.time() + 30 * step)
     r = client.post("/api/auth/mfa/verify",
-                    json={"mfa_token": token, "code": pyotp.TOTP(secret).now(), "remember_device": remember})
+                    json={"mfa_token": token, "code": code, "remember_device": remember})
     assert r.status_code == 200, r.text
     client.headers.update({"X-CSRF-Token": r.json()["csrf_token"]})
 
@@ -86,7 +89,7 @@ def test_password_change_and_forget_revoke(client, seeded):
     assert r.status_code == 200
     assert seeded.query(TrustedDevice).count() == 0
     client.post("/api/auth/logout")
-    _verify(client, _login(client, password="Nova-senha-123")["mfa_token"], secret, remember=True)
+    _verify(client, _login(client, password="Nova-senha-123")["mfa_token"], secret, remember=True, step=1)
     assert seeded.query(TrustedDevice).count() == 1
     r = client.post("/api/auth/mfa/trusted-devices/forget")
     assert r.status_code == 200 and seeded.query(TrustedDevice).count() == 0

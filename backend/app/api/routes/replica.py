@@ -8,6 +8,7 @@ import hmac
 import os
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -90,7 +91,8 @@ async def put_chunk(
     have = current + received
     if have == size:
         try:
-            replica.finish(p, sha256 or None)
+            # hash de centenas de GB leva minutos: fora do laço de eventos (senão o gunicorn mata o worker)
+            await run_in_threadpool(replica.finish, p, sha256 or None)
         except ValueError as exc:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     return {"have": have}

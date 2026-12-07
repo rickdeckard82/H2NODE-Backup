@@ -85,3 +85,28 @@ def test_mfa_optional_when_setting_empty(auth_client, seeded, monkeypatch):
     assert auth_client.get("/api/clients").status_code == 200
     u = seeded.query(SystemUser).filter_by(username="admin").one()
     assert not u.mfa_enabled
+
+
+def test_totp_code_cannot_be_reused(client, seeded):
+    secret = _with_mfa(seeded, "operador", SystemRole.operator)
+    code = pyotp.TOTP(secret).now()
+
+    def verify():
+        t = client.post("/api/auth/login", json={"username": "operador", "password": ADMIN_PW}).json()
+        return client.post("/api/auth/mfa/verify", json={"mfa_token": t["mfa_token"], "code": code})
+
+    assert verify().status_code == 200
+    assert verify().status_code == 401  # mesmo código, segunda vez
+
+
+def test_recovery_code_refused_on_secondary(client, seeded, monkeypatch):
+    from app.services import twofactor
+
+    _with_mfa(seeded, "operador", SystemRole.operator)
+    u = seeded.query(SystemUser).filter_by(username="operador").one()
+    [rc, *_] = twofactor.issue_recovery_codes(u)
+    seeded.commit()
+    monkeypatch.setattr(settings, "replica_role", "secondary")
+    t = client.post("/api/auth/login", json={"username": "operador", "password": ADMIN_PW}).json()
+    r = client.post("/api/auth/mfa/verify", json={"mfa_token": t["mfa_token"], "code": rc})
+    assert r.status_code == 401  # gasto aqui, voltaria na próxima sincronização

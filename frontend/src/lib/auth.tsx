@@ -53,6 +53,8 @@ interface AuthCtx {
   refresh: () => Promise<void>;
   /** true se o papel do usuário é >= ao menor papel informado (hierárquico). */
   can: (...roles: Role[]) => boolean;
+  /** servidor secundário: cadastros vêm do principal, o painel só consulta/baixa/restaura */
+  readOnly: boolean;
 }
 
 const Ctx = createContext<AuthCtx | null>(null);
@@ -114,9 +116,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [user],
   );
 
+  const readOnly = user?.replica_role === "secondary";
   const value = useMemo(
-    () => ({ user, loading, login, verifyMfa, logout, refresh, can }),
-    [user, loading, login, verifyMfa, logout, refresh, can],
+    () => ({ user, loading, login, verifyMfa, logout, refresh, can, readOnly }),
+    [user, loading, login, verifyMfa, logout, refresh, can, readOnly],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

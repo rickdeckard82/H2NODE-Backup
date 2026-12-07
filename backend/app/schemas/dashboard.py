@@ -59,12 +59,12 @@ class ReplicaInfo(BaseModel):
     online: bool                 # replicator com sinal nos últimos 5 min
     state: str                   # idle | syncing | error | unknown (replicator nunca rodou)
     reachable: bool              # secundário respondeu na última consulta
-    checked_at: UtcDatetime | None
-    last_seen_at: UtcDatetime | None
-    cycle_started_at: UtcDatetime | None
-    last_ok_at: UtcDatetime | None
-    last_error_at: UtcDatetime | None
-    last_error: str | None
+    checked_at: UtcDatetime | None = None
+    last_seen_at: UtcDatetime | None = None
+    cycle_started_at: UtcDatetime | None = None
+    last_ok_at: UtcDatetime | None = None
+    last_error_at: UtcDatetime | None = None
+    last_error: str | None = None
     files_total: int = 0
     files_done: int = 0
     bytes_total: int = 0
@@ -99,5 +99,4 @@ class DashboardOut(BaseModel):
     recent_problems: list[RecentProblem]
     overdue_clients: list[OverdueClient]
     worker: WorkerInfo
-    replica_role: str = "primary"
     replica: ReplicaInfo | None = None

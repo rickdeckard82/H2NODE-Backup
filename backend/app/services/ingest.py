@@ -201,9 +201,14 @@ def ingest_run(db: Session, client: Client, run_dir: Path) -> Backup | None:
     client.hostname = manifest.hostname or client.hostname
     client.os_info = manifest.os or client.os_info
     client.agent_version = manifest.agent_version or client.agent_version
-    db.flush()
-    refresh_client_stats(db, client)
-    db.commit()
+    try:
+        db.flush()
+        refresh_client_stats(db, client)
+        db.commit()
+    except Exception:
+        db.rollback()
+        os.rename(dest, run_dir)  # volta para incoming/: o próximo ciclo tenta de novo
+        raise
     logger.info("ingest_ok", client=client.slug, run=manifest.run_name, status=status.value,
                 size=backup.size_bytes)
     return backup

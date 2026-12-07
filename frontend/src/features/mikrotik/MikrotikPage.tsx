@@ -175,7 +175,7 @@ function ImportModal({
 }
 
 export default function MikrotikPage() {
-  const { can } = useAuth();
+  const { can, readOnly } = useAuth();
   const fmtDate = useFmtDate();
   const qc = useQueryClient();
   const [delFor, setDelFor] = useState<Client | null>(null);
@@ -183,7 +183,7 @@ export default function MikrotikPage() {
   const [q, setQ] = useState("");
   const [form, setForm] = useState<FormState | null>(null);
   const [importing, setImporting] = useState(false);
-  const canEdit = can("operator");
+  const canEdit = can("operator") && !readOnly;
 
   const list = useQuery({
     queryKey: ["clients", "mikrotik", q],
@@ -423,7 +423,7 @@ export default function MikrotikPage() {
                           </button>
                         </>
                       )}
-                      {can("admin") && (
+                      {can("admin") && !readOnly && (
                         <button
                           className="text-rose-600 hover:underline dark:text-rose-400"
                           onClick={() => {

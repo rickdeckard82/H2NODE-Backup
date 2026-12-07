@@ -60,6 +60,7 @@ x-backend-env: &backend-env
   REPLICA_URL: ${REPLICA_URL:-}
   REPLICA_TOKEN: ${REPLICA_TOKEN:-}
   REPLICA_INTERVAL_MINUTES: ${REPLICA_INTERVAL_MINUTES:-15}
+  REPLICA_MAX_DELETE_PCT: ${REPLICA_MAX_DELETE_PCT:-20}
 
 services:
   # ─────────────────────────── PostgreSQL ───────────────────────────

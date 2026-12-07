@@ -278,3 +278,83 @@ def test_secondary_does_not_demand_2fa_setup(client, monkeypatch):
     assert mfa_setup_pending(admin)
     monkeypatch.setattr(settings, "replica_role", "secondary")
     assert not mfa_setup_pending(admin)  # conta e 2FA vêm do principal
+
+
+def test_replica_carries_settings_for_failover(client, seeded, isolated_paths, monkeypatch):
+    """FTP, credenciais MikroTik, firmware e Zabbix vão juntos: promover = só trocar o .env."""
+    from app.models import DeviceCredential, FirmwareNote, FirmwareSettings, FtpAccount, MonitoringSettings
+
+    ftp = FtpAccount(username="olt", password_hash="hash-ftp")
+    cred = DeviceCredential(name="padrao", username="backup", password_enc=encrypt("s3nha"), port=22)
+    seeded.add_all([ftp, cred])
+    seeded.flush()
+    seeded.add_all([
+        Client(slug="mk1", name="MK 1", kind="network", vendor="mikrotik", pull_credential_id=cred.id),
+        Client(slug="olt1", name="OLT 1", kind="network", ftp_account_id=ftp.id),
+        FirmwareSettings(id=1, enabled=True, ftp_username="fw", ftp_password_hash="h",
+                         allowed_networks="10.0.0.0/8"),
+        FirmwareNote(name="huawei/a.cc", comment="estável"),
+        MonitoringSettings(id=1, token_hash="t" * 64, allowed_networks="10.1.0.0/16"),
+    ])
+    seeded.commit()
+    state = replica.export_state(seeded)
+    assert state["device_credential"][0]["password_enc"] == "s3nha"  # viaja aberta, recifrada lá
+
+    # secundário com outra FERNET_KEY e uma credencial velha que o principal já apagou
+    monkeypatch.setattr(settings, "replica_role", "secondary")
+    monkeypatch.setattr(settings, "replica_token", TOKEN)
+    for t in ("client", "device_credential", "ftp_account", "firmware_note", "firmware_settings",
+              "monitoring_settings"):
+        seeded.execute(replica._table(t).delete())
+    old = DeviceCredential(name="velha", username="x", password_enc=encrypt("x"), port=22)
+    seeded.add(old)
+    seeded.flush()
+    seeded.add(Client(slug="mk1", name="MK 1", kind="network", vendor="mikrotik", pull_credential_id=old.id))
+    seeded.commit()
+
+    assert client.post("/api/replica/v1/sync", json=state, headers=AUTH).status_code == 200
+    seeded.expire_all()
+    [c] = seeded.query(DeviceCredential).all()
+    assert c.name == "padrao" and decrypt(c.password_enc) == "s3nha"
+    assert seeded.query(Client).filter_by(slug="mk1").one().pull_credential_id == c.id
+    olt = seeded.query(Client).filter_by(slug="olt1").one()
+    assert olt.ftp_account_id == seeded.query(FtpAccount).one().id
+    assert seeded.get(FirmwareSettings, 1).allowed_networks == "10.0.0.0/8"
+    assert seeded.get(FirmwareNote, "huawei/a.cc").comment == "estável"
+    assert seeded.get(MonitoringSettings, 1).allowed_networks == "10.1.0.0/16"
+
+    # principal antigo (sem as tabelas novas no estado): nada do que já veio é apagado
+    legacy = {k: v for k, v in state.items() if k not in ("ftp_account", "device_credential")}
+    assert client.post("/api/replica/v1/sync", json=legacy, headers=AUTH).status_code == 200
+    assert seeded.query(DeviceCredential).count() == 1
+
+
+def test_puller_idle_on_secondary(monkeypatch):
+    from app import puller
+
+    monkeypatch.setattr(settings, "replica_role", "secondary")
+    monkeypatch.setattr(puller.mikrotik, "claim_due", lambda db: pytest.fail("secundário não coleta"))
+    assert puller.run_once(None, None) == 0
+
+
+def test_secondary_refuses_mass_delete(client, seeded, monkeypatch):
+    """Banco do principal restaurado de um dump antigo não apaga os backups novos do secundário."""
+    monkeypatch.setattr(settings, "replica_role", "secondary")
+    monkeypatch.setattr(settings, "replica_token", TOKEN)
+    c = Client(slug="web01", name="Web 01")
+    seeded.add(c)
+    seeded.flush()
+    for i in range(30):
+        seeded.add(Backup(client_id=c.id, run_name=f"r{i}", status=BackupStatus.ok,
+                          storage_path=f"store/web01/r{i}"))
+    seeded.commit()
+    state = replica.export_state(seeded)
+    old = {**state, "backup": state["backup"][:20], "backup_component": []}  # perdeu 10 de 30
+    r = client.post("/api/replica/v1/sync", json=old, headers=AUTH)
+    assert r.status_code == 409 and "REPLICA_MAX_DELETE_PCT" in r.json()["detail"]
+    assert seeded.query(Backup).count() == 30
+
+    monkeypatch.setattr(settings, "replica_max_delete_pct", 100)  # intencional: libera
+    assert client.post("/api/replica/v1/sync", json=old, headers=AUTH).status_code == 200
+    seeded.expire_all()
+    assert seeded.query(Backup).count() == 20
