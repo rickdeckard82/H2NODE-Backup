@@ -137,22 +137,6 @@ function ReplicaCard({ r }: { r: Replica }) {
             <span className="text-slate-500 dark:text-slate-400">Último contato</span>
             <span className="tabular-nums">{r.checked_at ? fmtAgo(r.checked_at) : "—"}</span>
           </div>
-          {syncing && (
-            <div className="pt-2">
-              <div className="mb-1 flex justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
-                <span>
-                  Enviando {r.files_done.toLocaleString("pt-BR")} de {r.files_total.toLocaleString("pt-BR")} arquivo(s)
-                </span>
-                <span className="tabular-nums">
-                  {fmtBytes(r.bytes_done)} / {fmtBytes(r.bytes_total)}
-                </span>
-              </div>
-              <Bar value={r.bytes_done} total={r.bytes_total} color="bg-brand-500" />
-              {r.current_file && (
-                <p className="mt-1 truncate font-mono text-xs text-slate-400 dark:text-slate-500">{r.current_file}</p>
-              )}
-            </div>
-          )}
           {r.state === "error" && r.last_error && (
             <p className="pt-2 text-xs text-rose-600 dark:text-rose-400">
               {r.last_error_at ? `${fmtDate(r.last_error_at)}: ` : ""}
@@ -189,6 +173,22 @@ function ReplicaCard({ r }: { r: Replica }) {
             </>
           ) : (
             <p className="text-slate-400 dark:text-slate-500">Disco do secundário ainda não consultado</p>
+          )}
+          {syncing && (
+            <div className="pt-4">
+              <div className="mb-1 flex justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+                <span>
+                  Enviando {r.files_done.toLocaleString("pt-BR")} de {r.files_total.toLocaleString("pt-BR")} arquivo(s)
+                </span>
+                <span className="tabular-nums">
+                  {fmtBytes(r.bytes_done)} / {fmtBytes(r.bytes_total)}
+                </span>
+              </div>
+              <Bar value={r.bytes_done} total={r.bytes_total} color="bg-brand-500" />
+              {r.current_file && (
+                <p className="mt-1 truncate font-mono text-xs text-slate-400 dark:text-slate-500">{r.current_file}</p>
+              )}
+            </div>
           )}
         </div>
       </div>

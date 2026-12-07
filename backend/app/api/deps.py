@@ -30,8 +30,10 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> SystemU
 
 
 def mfa_setup_pending(user: SystemUser) -> bool:
-    """Papel exige 2FA (MFA_REQUIRED_ROLES) e a conta ainda não ativou."""
-    return not user.mfa_enabled and user.role.value in settings.mfa_required_role_set
+    """Papel exige 2FA (MFA_REQUIRED_ROLES) e a conta ainda não ativou. No secundário não:
+    a conta e o 2FA vêm do principal, e ativar lá seria sobrescrito na próxima sincronização."""
+    return (not settings.is_secondary and not user.mfa_enabled
+            and user.role.value in settings.mfa_required_role_set)
 
 
 def require_mfa_ready(user: SystemUser) -> SystemUser:

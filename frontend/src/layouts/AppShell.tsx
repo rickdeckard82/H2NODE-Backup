@@ -98,7 +98,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [changePassword, setChangePassword] = useState(false);
   const [twoFactor, setTwoFactor] = useState(false);
-  const needsMfaNudge = !!user && (user.role === "admin" || user.role === "operator") && !user.mfa_enabled;
+  const needsMfaNudge =
+    !!user && user.replica_role !== "secondary" && (user.role === "admin" || user.role === "operator") && !user.mfa_enabled;
 
   const fmtDate = useFmtDate();
   const canSee = (roles?: Role[]) => !roles || can(...roles);

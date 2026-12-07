@@ -267,3 +267,14 @@ def test_replicator_partial_sync_between_files(isolated_paths, monkeypatch):
     monkeypatch.setattr(replicator, "SYNC_EVERY", 0)
     assert replicator.run_once()["partial_syncs"] == 2  # depois do 1º e do 2º; o 3º leva a final
     assert calls.count("/sync") == 3
+
+
+def test_secondary_does_not_demand_2fa_setup(client, monkeypatch):
+    from app.api.deps import mfa_setup_pending
+    from app.models import SystemUser
+
+    monkeypatch.setattr(settings, "mfa_required_roles", "admin")
+    admin = SystemUser(username="a", role=SystemRole.admin, mfa_enabled=False)
+    assert mfa_setup_pending(admin)
+    monkeypatch.setattr(settings, "replica_role", "secondary")
+    assert not mfa_setup_pending(admin)  # conta e 2FA vêm do principal
