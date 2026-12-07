@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { RefreshButton } from "../../components/RefreshButton";
-import { Badge, Button, Card, Field, Modal, PageHeader, Spinner, useToast } from "../../components/ui";
+import { Badge, Button, Card, Field, Modal, PageHeader, PasswordConfirm, Spinner, useToast } from "../../components/ui";
 import { api, ApiError, csrfToken } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useFmtDate } from "../../lib/datetime";
@@ -544,22 +544,25 @@ export default function FirmwarePage() {
               />
             </Field>
             {form.ftp_username.trim() && (
-              <Field
-                label={needsPassword ? "Senha" : "Nova senha (opcional)"}
-                hint="8 a 64 caracteres, sem espaço, @, : ou /."
-              >
-                <input
-                  className="input font-mono"
-                  type="password"
-                  autoComplete="new-password"
-                  minLength={8}
-                  maxLength={64}
-                  pattern="[^\s@:/]+"
-                  value={form.ftp_password}
-                  onChange={(e) => setForm({ ...form, ftp_password: e.target.value })}
-                  required={needsPassword}
-                />
-              </Field>
+              <>
+                <Field
+                  label={needsPassword ? "Senha" : "Nova senha (opcional)"}
+                  hint="8 a 64 caracteres, sem espaço, @, : ou /."
+                >
+                  <input
+                    className="input font-mono"
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={8}
+                    maxLength={64}
+                    pattern="[^\s@:/]+"
+                    value={form.ftp_password}
+                    onChange={(e) => setForm({ ...form, ftp_password: e.target.value })}
+                    required={needsPassword}
+                  />
+                </Field>
+                <PasswordConfirm password={form.ftp_password} />
+              </>
             )}
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="ghost" onClick={() => setForm(null)}>

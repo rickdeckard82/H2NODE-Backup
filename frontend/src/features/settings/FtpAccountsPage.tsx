@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Badge, Button, Card, Field, Modal, PageHeader, Spinner, useToast } from "../../components/ui";
+import { Badge, Button, Card, Field, Modal, PageHeader, PasswordConfirm, Spinner, useToast } from "../../components/ui";
 import { api, ApiError } from "../../lib/api";
 import { useFmtDate } from "../../lib/datetime";
 import type { FtpAccount } from "../../lib/types";
@@ -163,6 +163,7 @@ export default function FtpAccountsPage() {
                 required={!form.id}
               />
             </Field>
+            <PasswordConfirm password={form.password} />
             <Field label="Descrição">
               <input
                 className="input"

@@ -63,6 +63,24 @@ export function Field({
   );
 }
 
+/** "Repita a senha": o navegador barra o envio do formulário (e avisa no campo) se não bater. */
+export function PasswordConfirm({ password }: { password: string }) {
+  const [value, setValue] = useState("");
+  return (
+    <Field label="Repita a senha">
+      <input
+        className="input font-mono"
+        type="password"
+        autoComplete="new-password"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        required={!!password}
+        ref={(el) => el?.setCustomValidity(value === password ? "" : "As senhas não conferem")}
+      />
+    </Field>
+  );
+}
+
 export function Button({
   variant = "primary",
   loading,

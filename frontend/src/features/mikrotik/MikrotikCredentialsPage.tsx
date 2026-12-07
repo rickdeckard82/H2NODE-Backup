@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Button, Card, Field, Modal, PageHeader, Spinner, useToast } from "../../components/ui";
+import { Button, Card, Field, Modal, PageHeader, PasswordConfirm, Spinner, useToast } from "../../components/ui";
 import { api, ApiError } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useFmtDate } from "../../lib/datetime";
@@ -274,6 +274,7 @@ export default function MikrotikCredentialsPage() {
                 required={!form.id}
               />
             </Field>
+            <PasswordConfirm password={form.password} />
             <Field label="Descrição">
               <input
                 className="input"

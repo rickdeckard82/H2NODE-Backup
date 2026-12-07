@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Badge, Button, Card, Field, Modal, PageHeader, Pagination, Spinner, useToast } from "../../components/ui";
+import { Badge, Button, Card, Field, Modal, PageHeader, PasswordConfirm, Pagination, Spinner, useToast } from "../../components/ui";
 import { api, ApiError, type Page } from "../../lib/api";
 import { ROLE_LABEL, useAuth } from "../../lib/auth";
 import { DEFAULT_TZ, TIMEZONES, useFmtDate } from "../../lib/datetime";
@@ -275,6 +275,7 @@ export default function SystemUsersPage() {
                 required={!form.id}
               />
             </Field>
+            <PasswordConfirm password={form.password} />
             <label className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
