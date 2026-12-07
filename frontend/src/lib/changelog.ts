@@ -1,4 +1,4 @@
-export const APP_VERSION = "0.9.27";
+export const APP_VERSION = "0.9.28";
 
 export interface ChangelogEntry {
   version: string;
@@ -8,6 +8,15 @@ export interface ChangelogEntry {
 
 /** Mais recente primeiro. */
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "0.9.28",
+    date: "2026-12-07",
+    changes: [
+      "Painel do principal: com a réplica ativa, um cartão \"Servidor secundário\" mostra se ele está em dia, sincronizando (com o progresso do envio) ou com falha, a última sincronização e o disco do secundário (usado, livre e total).",
+      "Réplica: o replicator registra no log o início do ciclo, cada arquivo enviado e o percentual dos arquivos grandes, e durante uma carga longa sincroniza o banco a cada 10 minutos, para o painel do secundário ir mostrando o que já chegou.",
+      "Painel do secundário: o aviso de verificação profunda desligada não aparece mais lá, porque a verificação é feita no principal e o resultado vem com a réplica.",
+    ],
+  },
   {
     version: "0.9.27",
     date: "2026-12-06",

@@ -38,6 +38,16 @@ def _path(path: str):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
 
+@router.get("/status")
+def status_() -> dict:
+    """Para o painel do principal: disco do secundário e quanto de backup já chegou."""
+    disk = storage.disk_usage()
+    last = replica.last_sync_at()
+    return {"disk_total": disk.total, "disk_used": disk.used, "disk_free": disk.free,
+            "backups_bytes": replica.store_bytes(),
+            "last_sync_at": last.isoformat() if last else None}
+
+
 @router.post("/plan")
 def plan(body: dict) -> dict:
     files = body.get("files")

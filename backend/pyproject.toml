@@ -7,7 +7,7 @@ packages = { find = { include = ["app*"] } }
 
 [project]
 name = "h2node-backup-backend"
-version = "0.9.27"
+version = "0.9.28"
 description = "API e worker do H2NODE Backup (gestão de backups cifrados de servidores Linux)"
 requires-python = ">=3.12"
 license = { text = "MIT" }

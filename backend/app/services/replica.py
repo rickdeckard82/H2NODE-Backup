@@ -8,6 +8,7 @@ O principal (app.replicator) manda ao secundário, por HTTPS (routes/replica.py)
 Os arquivos viajam e ficam como estão: cifrados com a chave pública. Nada é decifrado.
 """
 
+import contextlib
 import enum
 import os
 from datetime import datetime
@@ -194,6 +195,16 @@ def _prune_store(db) -> int:
         if not any(cdir.iterdir()):
             cdir.rmdir()
     return removed
+
+
+def store_bytes() -> int:
+    """Bytes em store/ (inclusive .part de envios em andamento)."""
+    total = 0
+    for dirpath, _dirs, files in os.walk(storage.store()):
+        for name in files:
+            with contextlib.suppress(OSError):
+                total += os.lstat(os.path.join(dirpath, name)).st_size
+    return total
 
 
 def last_sync_at() -> datetime | None:

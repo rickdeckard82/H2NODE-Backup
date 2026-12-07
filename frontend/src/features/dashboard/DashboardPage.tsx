@@ -13,7 +13,7 @@ import {
 } from "../../components/charts";
 import { RefreshButton } from "../../components/RefreshButton";
 import { BackupStatusBadge, HealthBadge, VerifyBadge } from "../../components/status";
-import { Card, PageHeader, Spinner } from "../../components/ui";
+import { Badge, Card, PageHeader, Spinner } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useFmtDate } from "../../lib/datetime";
 import { fmtAgo, fmtBytes } from "../../lib/format";
@@ -62,6 +62,138 @@ interface Dashboard {
     busy_with?: string | null;
     busy_since?: string | null;
   };
+  replica_role?: "primary" | "secondary";
+  replica?: Replica | null;
+}
+
+interface Replica {
+  url: string;
+  online: boolean;
+  state: "idle" | "syncing" | "error" | "unknown";
+  reachable: boolean;
+  checked_at: string | null;
+  last_seen_at: string | null;
+  cycle_started_at: string | null;
+  last_ok_at: string | null;
+  last_error_at: string | null;
+  last_error: string | null;
+  files_total: number;
+  files_done: number;
+  bytes_total: number;
+  bytes_done: number;
+  current_file: string | null;
+  disk_total_bytes: number | null;
+  disk_used_bytes: number | null;
+  disk_free_bytes: number | null;
+  backups_bytes: number | null;
+  last_sync_at: string | null;
+}
+
+function Bar({ value, total, color }: { value: number; total: number; color: string }) {
+  const p = total > 0 ? Math.min(100, (value / total) * 100) : 0;
+  return (
+    <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+      <div className={`h-full rounded-full ${color}`} style={{ width: `${p}%` }} />
+    </div>
+  );
+}
+
+function ReplicaCard({ r }: { r: Replica }) {
+  const fmtDate = useFmtDate();
+  const host = r.url.replace(/^https?:\/\//, "");
+  const [tone, label] = !r.online
+    ? (["red", r.state === "unknown" ? "Replicator sem sinal" : "Replicator parado"] as const)
+    : !r.reachable
+      ? (["red", "Secundário fora do ar"] as const)
+      : r.state === "error"
+        ? (["red", "Falha no último ciclo"] as const)
+        : r.state === "syncing"
+          ? (["blue", "Sincronizando"] as const)
+          : (["green", "Em dia"] as const);
+  const syncing = r.state === "syncing" && r.files_total > 0;
+  const lowDisk = r.disk_total_bytes && r.disk_free_bytes != null && r.disk_free_bytes / r.disk_total_bytes < 0.1;
+
+  return (
+    <Card>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 font-semibold">
+          Servidor secundário
+          <span className="font-mono text-xs font-normal text-slate-400 dark:text-slate-500">{host}</span>
+        </h3>
+        <Badge tone={tone}>{label}</Badge>
+      </div>
+
+      <div className="grid gap-5 md:grid-cols-2">
+        <div className="space-y-1.5 text-sm">
+          <div className="flex justify-between gap-3">
+            <span className="text-slate-500 dark:text-slate-400">Última sincronização completa</span>
+            <span className="tabular-nums">{r.last_ok_at ? fmtDate(r.last_ok_at) : "nunca"}</span>
+          </div>
+          <div className="flex justify-between gap-3">
+            <span className="text-slate-500 dark:text-slate-400">Banco recebido pelo secundário</span>
+            <span className="tabular-nums">{r.last_sync_at ? fmtDate(r.last_sync_at) : "nunca"}</span>
+          </div>
+          <div className="flex justify-between gap-3">
+            <span className="text-slate-500 dark:text-slate-400">Último contato</span>
+            <span className="tabular-nums">{r.checked_at ? fmtAgo(r.checked_at) : "—"}</span>
+          </div>
+          {syncing && (
+            <div className="pt-2">
+              <div className="mb-1 flex justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+                <span>
+                  Enviando {r.files_done.toLocaleString("pt-BR")} de {r.files_total.toLocaleString("pt-BR")} arquivo(s)
+                </span>
+                <span className="tabular-nums">
+                  {fmtBytes(r.bytes_done)} / {fmtBytes(r.bytes_total)}
+                </span>
+              </div>
+              <Bar value={r.bytes_done} total={r.bytes_total} color="bg-brand-500" />
+              {r.current_file && (
+                <p className="mt-1 truncate font-mono text-xs text-slate-400 dark:text-slate-500">{r.current_file}</p>
+              )}
+            </div>
+          )}
+          {r.state === "error" && r.last_error && (
+            <p className="pt-2 text-xs text-rose-600 dark:text-rose-400">
+              {r.last_error_at ? `${fmtDate(r.last_error_at)}: ` : ""}
+              {r.last_error}
+            </p>
+          )}
+          {!r.online && (
+            <p className="pt-2 text-xs text-rose-600 dark:text-rose-400">
+              Veja <code className="font-mono">docker compose logs replicator</code>.
+            </p>
+          )}
+        </div>
+
+        <div className="text-sm">
+          {r.disk_total_bytes ? (
+            <>
+              <div className="mb-1 flex justify-between gap-3">
+                <span className="text-slate-500 dark:text-slate-400">Disco do secundário</span>
+                <span className="tabular-nums">
+                  {fmtBytes(r.disk_used_bytes)} usados de {fmtBytes(r.disk_total_bytes)}
+                </span>
+              </div>
+              <Bar
+                value={r.disk_used_bytes ?? 0}
+                total={r.disk_total_bytes}
+                color={lowDisk ? "bg-rose-500" : "bg-slate-400"}
+              />
+              <div className="mt-1.5 flex justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+                <span>backups: {fmtBytes(r.backups_bytes)}</span>
+                <span className={lowDisk ? "font-semibold text-rose-600 dark:text-rose-400" : undefined}>
+                  livre: {fmtBytes(r.disk_free_bytes)}
+                </span>
+              </div>
+            </>
+          ) : (
+            <p className="text-slate-400 dark:text-slate-500">Disco do secundário ainda não consultado</p>
+          )}
+        </div>
+      </div>
+    </Card>
+  );
 }
 
 function Stat({
@@ -153,7 +285,7 @@ export default function DashboardPage() {
               Worker: {d.worker.busy_with} desde {fmtDate(d.worker.busy_since)}
             </div>
           )}
-          {d.worker.online && !d.worker.deep_verify && (
+          {d.worker.online && !d.worker.deep_verify && d.replica_role !== "secondary" && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
               Verificação profunda desligada — o worker confere hash e chave de destino, mas não decifra
               para testar o conteúdo. {d.worker.message}
@@ -208,6 +340,8 @@ export default function DashboardPage() {
               hint={`de ${fmtBytes(d.disk_total_bytes)}`}
             />
           </div>
+
+          {d.replica && <ReplicaCard r={d.replica} />}
 
           <Card>
             <RunsChart data={d.daily} />

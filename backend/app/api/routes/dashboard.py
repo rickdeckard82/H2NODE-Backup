@@ -7,15 +7,26 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_auditor
+from app.core.config import settings
 from app.core.db import get_db
 from app.core.security import utcnow
-from app.models import Backup, BackupStatus, Client, StorageSnapshot, SystemUser, VerifyStatus, WorkerStatus
+from app.models import (
+    Backup,
+    BackupStatus,
+    Client,
+    ReplicaStatus,
+    StorageSnapshot,
+    SystemUser,
+    VerifyStatus,
+    WorkerStatus,
+)
 from app.schemas.dashboard import (
     ClientSize,
     DailyPoint,
     DashboardOut,
     OverdueClient,
     RecentProblem,
+    ReplicaInfo,
     StoragePoint,
     WorkerInfo,
 )
@@ -38,6 +49,26 @@ def _bucket(status: BackupStatus) -> str:
     if status in _FAILED:
         return "failed"
     return status.value  # ok | warning
+
+
+def _replica(db: Session, now: datetime) -> ReplicaInfo | None:
+    if settings.is_secondary or not settings.replica_url:
+        return None
+    url = settings.replica_url.rstrip("/")
+    r = db.get(ReplicaStatus, 1)
+    if r is None:
+        return ReplicaInfo(url=url, online=False, state="unknown", reachable=False, checked_at=None,
+                           last_seen_at=None, cycle_started_at=None, last_ok_at=None,
+                           last_error_at=None, last_error=None)
+    return ReplicaInfo(
+        url=url, online=now - r.last_seen_at <= timedelta(minutes=5), state=r.state,
+        reachable=r.sec_reachable, checked_at=r.sec_checked_at, last_seen_at=r.last_seen_at,
+        cycle_started_at=r.cycle_started_at, last_ok_at=r.last_ok_at, last_error_at=r.last_error_at,
+        last_error=r.last_error, files_total=r.files_total, files_done=r.files_done,
+        bytes_total=r.bytes_total, bytes_done=r.bytes_done, current_file=r.current_file,
+        disk_total_bytes=r.sec_disk_total, disk_used_bytes=r.sec_disk_used, disk_free_bytes=r.sec_disk_free,
+        backups_bytes=r.sec_backups_bytes, last_sync_at=r.sec_last_sync_at,
+    )
 
 
 @router.get("", response_model=DashboardOut)
@@ -163,4 +194,6 @@ def dashboard(
         worker=WorkerInfo(online=online, last_seen_at=ws.last_seen_at if ws else None,
                           deep_verify=bool(ws and ws.deep_verify), message=ws.message if ws else None,
                           busy_with=ws.busy_with if ws else None, busy_since=ws.busy_since if ws else None),
+        replica_role="secondary" if settings.is_secondary else "primary",
+        replica=_replica(db, now),
     )

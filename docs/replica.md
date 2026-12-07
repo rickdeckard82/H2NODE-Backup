@@ -28,7 +28,11 @@ autenticado com `REPLICA_TOKEN`:
 2. `PUT /api/replica/v1/files` — envia o que falta em pedaços de 32 MiB, com retomada; no fim o
    secundário confere o SHA-256 do arquivo cifrado;
 3. `POST /api/replica/v1/sync` — estado do banco. O secundário espelha: o que sumiu do principal
-   (retenção, exclusão) some também, inclusive os arquivos.
+   (retenção, exclusão) some também, inclusive os arquivos. Numa carga longa (como a primeira),
+   o estado também é enviado a cada 10 minutos entre um arquivo e outro, para o painel do
+   secundário ir mostrando o que já chegou;
+4. `GET /api/replica/v1/status` — disco do secundário (total, usado, livre), bytes em `store/` e a
+   última sincronização. Consultado no início e no fim de cada ciclo e a cada minuto durante o envio.
 
 Proteção: se o principal mandar **zero clientes** com o secundário tendo algum (banco do principal
 vazio ou reinstalado), a sincronização é recusada e nada é apagado.
@@ -57,8 +61,13 @@ vazio ou reinstalado), a sincronização é recusada e nada é apagado.
 5. `docker compose up -d --build` nos dois. No secundário, libere a 443 no ufw para o IP do
    principal (e para quem for usar o painel); as portas de recepção (2222, 21, 69) não precisam
    ficar abertas.
-6. Acompanhe no principal: `docker compose logs -f replicator` (`replica_done` a cada ciclo;
-   `replica_failed` traz o motivo). No secundário, a faixa do topo mostra a última sincronização.
+6. Acompanhe no **painel do principal**: o cartão "Servidor secundário" mostra o estado
+   (em dia, sincronizando com o progresso, falha, fora do ar ou replicator parado), a última
+   sincronização e o disco do secundário. No log, `docker compose logs -f replicator`:
+   `replica_started` (quantos arquivos e bytes faltam), `replica_file_sent` a cada arquivo,
+   `replica_sending` com o percentual de arquivos grandes, `replica_partial_sync`, e no fim
+   `replica_done` ou `replica_failed` com o motivo. No secundário, a faixa do topo mostra a última
+   sincronização.
 
 A primeira carga envia todo o `store/` e pode demorar; os ciclos seguintes só mandam o novo.
 Depois da primeira sincronização, os usuários do secundário passam a ser os do principal (o admin

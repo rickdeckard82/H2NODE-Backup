@@ -168,3 +168,102 @@ def test_replicator_sends_only_its_own_files(isolated_paths, monkeypatch):
     monkeypatch.setattr(replicator, "_call", fake_call)
     assert replicator.run_once()["sent_files"] == 1
     assert sent == [("store/web01/r1/a.gpg", 8)]
+
+
+def test_secondary_status_reports_disk(client, isolated_paths, monkeypatch):
+    monkeypatch.setattr(settings, "replica_role", "secondary")
+    monkeypatch.setattr(settings, "replica_token", TOKEN)
+    run = isolated_paths / "data" / "store" / "web01" / "r1"
+    run.mkdir(parents=True)
+    (run / "a.gpg").write_bytes(b"x" * 10)
+    (run / "b.gpg.part").write_bytes(b"x" * 5)
+    assert client.get("/api/replica/v1/status").status_code == 401
+    r = client.get("/api/replica/v1/status", headers=AUTH).json()
+    assert r["backups_bytes"] == 15 and r["disk_total"] > 0 and r["last_sync_at"] is None
+
+
+def test_replicator_records_progress_and_dashboard_shows_it(auth_client, seeded, isolated_paths, monkeypatch):
+    from app import replicator
+    from app.models import ReplicaStatus
+    from tests.conftest import TestSession
+
+    data = isolated_paths / "data"
+    (data / "store/web01/r1").mkdir(parents=True)
+    (data / "store/web01/r1/a.gpg").write_bytes(b"0123456789")
+    files = [{"path": "store/web01/r1/a.gpg", "size": 10, "sha256": None}]
+    calls = []
+
+    def fake_call(method, endpoint, body, ctype="application/json", **params):
+        calls.append(endpoint)
+        if endpoint == "/status":
+            return {"disk_total": 1000, "disk_used": 400, "disk_free": 600, "backups_bytes": 10,
+                    "last_sync_at": "2026-12-07T10:00:00+00:00"}
+        if endpoint == "/plan":
+            return {"need": [{"path": files[0]["path"], "have": 0}]}
+        if endpoint == "/files":
+            return {"have": params["offset"] + len(body)}
+        return {"changed": 0, "removed_runs": 0}
+
+    monkeypatch.setattr(settings, "replica_url", "https://bkp-2.example.com")
+    monkeypatch.setattr(replicator, "SessionLocal", TestSession)
+    monkeypatch.setattr(replica, "export_state", lambda db: {"files": files})
+    monkeypatch.setattr(replicator, "_call", fake_call)
+    monkeypatch.setattr(replicator, "SYNC_EVERY", 0)  # sync parcial só entre arquivos: 1 arquivo, nenhuma
+    res = replicator.run_once()
+    assert res["sent_files"] == 1 and res["partial_syncs"] == 0
+    assert calls == ["/status", "/plan", "/files", "/sync", "/status"]
+
+    seeded.expire_all()
+    row = seeded.get(ReplicaStatus, 1)
+    assert row.state == "idle" and row.files_done == 1 and row.bytes_done == 10
+    assert row.sec_disk_total == 1000 and row.sec_reachable
+
+    r = auth_client.get("/api/dashboard").json()["replica"]
+    assert r["online"] and r["state"] == "idle" and r["url"] == "https://bkp-2.example.com"
+    assert r["disk_used_bytes"] == 400 and r["disk_total_bytes"] == 1000
+    assert r["last_sync_at"].startswith("2026-12-07T10:00:00")
+
+    # secundário fora do ar: o ciclo falha e o painel mostra
+    def down(method, endpoint, body, ctype="application/json", **params):
+        raise OSError("connection refused")
+
+    monkeypatch.setattr(replicator, "_call", down)
+    with pytest.raises(OSError):
+        replicator.run_once()
+    seeded.expire_all()
+    assert seeded.get(ReplicaStatus, 1).sec_reachable is False
+
+
+def test_dashboard_without_replica(auth_client, monkeypatch):
+    monkeypatch.setattr(settings, "replica_url", "")
+    assert auth_client.get("/api/dashboard").json()["replica"] is None
+
+
+def test_replicator_partial_sync_between_files(isolated_paths, monkeypatch):
+    from contextlib import nullcontext
+
+    from app import replicator
+
+    data = isolated_paths / "data"
+    files = []
+    for n in ("a", "b", "c"):
+        (data / "store/web01/r1").mkdir(parents=True, exist_ok=True)
+        (data / f"store/web01/r1/{n}.gpg").write_bytes(b"x")
+        files.append({"path": f"store/web01/r1/{n}.gpg", "size": 1, "sha256": None})
+    calls = []
+
+    def fake_call(method, endpoint, body, ctype="application/json", **params):
+        calls.append(endpoint)
+        if endpoint == "/plan":
+            return {"need": [{"path": f["path"], "have": 0} for f in files]}
+        if endpoint == "/files":
+            return {"have": 1}
+        return {}
+
+    monkeypatch.setattr(replicator, "SessionLocal", lambda: nullcontext(None))
+    monkeypatch.setattr(replicator, "_status", lambda **kw: None)
+    monkeypatch.setattr(replica, "export_state", lambda db: {"files": files})
+    monkeypatch.setattr(replicator, "_call", fake_call)
+    monkeypatch.setattr(replicator, "SYNC_EVERY", 0)
+    assert replicator.run_once()["partial_syncs"] == 2  # depois do 1º e do 2º; o 3º leva a final
+    assert calls.count("/sync") == 3

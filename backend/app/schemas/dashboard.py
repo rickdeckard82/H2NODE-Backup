@@ -52,6 +52,31 @@ class WorkerInfo(BaseModel):
     busy_since: UtcDatetime | None = None
 
 
+class ReplicaInfo(BaseModel):
+    """Só no principal com REPLICA_URL: andamento da réplica e disco do secundário."""
+
+    url: str
+    online: bool                 # replicator com sinal nos últimos 5 min
+    state: str                   # idle | syncing | error | unknown (replicator nunca rodou)
+    reachable: bool              # secundário respondeu na última consulta
+    checked_at: UtcDatetime | None
+    last_seen_at: UtcDatetime | None
+    cycle_started_at: UtcDatetime | None
+    last_ok_at: UtcDatetime | None
+    last_error_at: UtcDatetime | None
+    last_error: str | None
+    files_total: int = 0
+    files_done: int = 0
+    bytes_total: int = 0
+    bytes_done: int = 0
+    current_file: str | None = None
+    disk_total_bytes: int | None = None
+    disk_used_bytes: int | None = None
+    disk_free_bytes: int | None = None
+    backups_bytes: int | None = None
+    last_sync_at: UtcDatetime | None = None
+
+
 class DashboardOut(BaseModel):
     days: int
     clients_total: int
@@ -74,3 +99,5 @@ class DashboardOut(BaseModel):
     recent_problems: list[RecentProblem]
     overdue_clients: list[OverdueClient]
     worker: WorkerInfo
+    replica_role: str = "primary"
+    replica: ReplicaInfo | None = None
