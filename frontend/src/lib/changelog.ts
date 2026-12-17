@@ -1,4 +1,4 @@
-export const APP_VERSION = "0.9.28";
+export const APP_VERSION = "0.9.29";
 
 export interface ChangelogEntry {
   version: string;
@@ -8,6 +8,14 @@ export interface ChangelogEntry {
 
 /** Mais recente primeiro. */
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "0.9.29",
+    date: "2026-12-16",
+    changes: [
+      "Segurança: bibliotecas do painel e do cliente Windows atualizadas para versões sem as vulnerabilidades conhecidas. Nada muda no uso.",
+      "Cliente Windows 0.3.1: traz essas correções. Baixe o instalador novo em Downloads e instale por cima; a configuração é mantida.",
+    ],
+  },
   {
     version: "0.9.28",
     date: "2026-12-07",

@@ -4,7 +4,7 @@
 # windows-client/ mudou, e na subida o instalador vai para o volume que o backend
 # publica na página Downloads.
 
-FROM golang:1.27-bookworm AS build
+FROM golang:1.27.5-bookworm AS build
 COPY --from=node:22-bookworm-slim /usr/local/bin/node /usr/local/bin/node
 COPY --from=node:22-bookworm-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \

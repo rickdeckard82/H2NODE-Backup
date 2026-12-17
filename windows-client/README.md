@@ -42,7 +42,7 @@ servidor, `git pull && docker compose build && docker compose up -d`.
 Versão (as três iguais): `Version` em `main.go`, `productVersion` em `wails.json` e
 `version` em `frontend/package.json` — ela vai no nome do instalador e no painel.
 
-À mão, para desenvolver: Go 1.24+, Node 20+, Wails CLI v2
+À mão, para desenvolver: Go 1.27.5+, Node 20+, Wails CLI v2
 (`go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0`) e NSIS 3 (`makensis`).
 
 ```bash
