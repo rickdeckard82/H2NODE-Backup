@@ -1,6 +1,6 @@
-export type Vendor = "datacom" | "huawei" | "juniper" | "a10" | "fiberhome" | "mikrotik" | "generic" | "files";
-/** Fabricantes que ENVIAM a configuração (FTP/TFTP). O MikroTik é coletado por SSH (menu próprio). */
-export type PushVendor = Exclude<Vendor, "mikrotik">;
+export type Vendor = "datacom" | "huawei" | "juniper" | "a10" | "fiberhome" | "mikrotik" | "ubiquiti" | "generic" | "files";
+/** Fabricantes que ENVIAM a configuração (FTP/TFTP). MikroTik e Ubiquiti são coletados por SSH (menus próprios). */
+export type PushVendor = Exclude<Vendor, "mikrotik" | "ubiquiti">;
 
 export const VENDOR_LABEL: Record<Vendor, string> = {
   datacom: "Datacom (DmOS)",
@@ -9,6 +9,7 @@ export const VENDOR_LABEL: Record<Vendor, string> = {
   a10: "A10 (ACOS)",
   fiberhome: "Fiberhome (OLT / UNM2000)",
   mikrotik: "MikroTik (RouterOS)",
+  ubiquiti: "Ubiquiti (airOS)",
   generic: "Genérico",
   files: "Arquivos e bancos (FTP)",
 };
@@ -200,6 +201,7 @@ export interface DeviceCredential {
   id: number;
   name: string;
   username: string;
+  vendor: "mikrotik" | "ubiquiti";
   port: number;
   description: string | null;
   device_count: number;
@@ -209,7 +211,7 @@ export interface DeviceCredential {
 
 /** Fabricante de um firmware: os mesmos do "Tipo" dos equipamentos, sem "Arquivos e bancos". */
 export type FirmwareVendor = Exclude<Vendor, "files">;
-export const FIRMWARE_VENDORS: FirmwareVendor[] = ["datacom", "huawei", "juniper", "a10", "fiberhome", "mikrotik", "generic"];
+export const FIRMWARE_VENDORS: FirmwareVendor[] = ["datacom", "huawei", "juniper", "a10", "fiberhome", "mikrotik", "ubiquiti", "generic"];
 
 export interface FirmwareFile {
   name: string;

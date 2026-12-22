@@ -16,7 +16,7 @@ from app.core import crypto
 from app.core.config import settings
 from app.core.security import utcnow
 from app.models import Backup, BackupStatus, Client, DeviceCredential, VerifyStatus
-from app.services import mikrotik, netconfig, receivers, verify
+from app.services import netconfig, receivers, sshpull, verify
 from tests.test_pipeline import keyring, keys  # noqa: F401  (fixtures)
 
 ROS7_EXPORT = (b"# 2026-10-18 03:00:01 by RouterOS 7.16.1\r\n# software id = ABCD-1234\r\n#\r\n"
@@ -70,7 +70,7 @@ class _RosServer(paramiko.ServerInterface):
         self.owner.commands.append(cmd)
         if cmd == "/export show-sensitive" and self.owner.v6:
             out = b"expected end of command (line 1 column 9)\r\n"
-        elif cmd in ("/export", "/export show-sensitive"):
+        elif cmd in ("/export", "/export show-sensitive", sshpull.AIROS_CMD):
             out = self.owner.export
         else:
             out = b"bad command name\r\n"
@@ -146,13 +146,13 @@ def rb(db, ros):
 
 
 def pull(db) -> int:
-    jobs = mikrotik.claim_due(db)
+    jobs = sshpull.claim_due(db)
     for j in jobs:
         try:
-            res = mikrotik.fetch_export(j, timeout=10)
+            res = sshpull.fetch_export(j, timeout=10)
         except Exception as exc:  # noqa: BLE001
             res = exc
-        mikrotik.record(db, j, res)
+        sshpull.record(db, j, res)
     return len(jobs)
 
 
@@ -233,7 +233,7 @@ def test_pull_unreachable(db, rb, ros, keyring, keys):  # noqa: F811
 def test_inactive_device_not_pulled(db, rb, ros):
     rb.is_active = False
     db.commit()
-    assert mikrotik.claim_due(db) == []
+    assert sshpull.claim_due(db) == []
 
 
 # ------------------------------------------------------------------------ API --
@@ -259,7 +259,7 @@ def test_api_credentials_and_mikrotik_hosts(auth_client, isolated_paths):
     assert auth_client.post("/api/clients", json=base | {"slug": "rb-core", "protocol": "ssh",
                                                          "pull_credential_id": cred["id"],
                                                          "expected_interval_hours": 0}).status_code == 422
-    # SSH só para MikroTik
+    # SSH só para MikroTik e Ubiquiti
     assert auth_client.post("/api/clients", json=base | {"slug": "sw", "vendor": "huawei", "protocol": "ssh",
                                                          "mgmt_ip": "10.0.0.9"}).status_code == 422
     r = auth_client.post("/api/clients", json=base | {"slug": "rb-core", "protocol": "ssh",
@@ -293,3 +293,53 @@ def test_api_credentials_and_mikrotik_hosts(auth_client, isolated_paths):
                              json={"password": "Outra-senha-2"}).status_code == 200
     assert auth_client.delete(f"/api/clients/{dev['id']}").status_code == 204
     assert auth_client.delete(f"/api/device-credentials/{cred['id']}").status_code == 204
+
+
+# -------------------------------------------------------------------- Ubiquiti --
+
+AIROS_CFG = (b"aaa.1.ssid=ptp-teste\naaa.status=enabled\nnetconf.1.devname=eth0\nnetconf.1.ip=0.0.0.0\n"
+             b"radio.1.freq=5800\nresolv.host.1.name=PTP-A\nsystem.date=2026-01-01\nusers.1.name=ubnt\n")
+
+
+def test_netconfig_ubiquiti():
+    assert netconfig.check(AIROS_CFG, "ubiquiti").ok
+    assert not netconfig.check(ROS7_EXPORT, "ubiquiti").ok
+    assert not netconfig.check(b"a=1\nb=2\nc=3\n", "ubiquiti").ok
+    assert not netconfig.check(b"cat: can't open '/tmp/system.cfg'\n" + AIROS_CFG, "ubiquiti").ok
+
+
+def test_pull_ubiquiti(db, rb, ros, keyring, keys):  # noqa: F811
+    cred = db.get(DeviceCredential, rb.pull_credential_id)
+    cred.vendor = rb.vendor = "ubiquiti"
+    ros.export = AIROS_CFG
+    db.commit()
+    assert pull(db) == 1
+    assert ros.commands == [sshpull.AIROS_CMD]
+    b = db.query(Backup).one()
+    assert b.status == BackupStatus.ok, b.error_message
+    assert b.components[0].name == "rb-core.cfg" and b.agent_version == "ssh-ubiquiti"
+    verify.verify_backup(db, b, keyring)
+    assert b.verify_status == VerifyStatus.ok, b.verify_message
+
+
+def test_api_ubiquiti_credentials_are_separate(auth_client, isolated_paths):
+    # senha do airOS não tem as restrições do RouterOS
+    r = auth_client.post("/api/device-credentials", json={
+        "name": "Rádios", "username": "ubnt", "password": "s3nh@ $ruim", "vendor": "ubiquiti"})
+    assert r.status_code == 201, r.text
+    ubnt = r.json()
+    assert ubnt["vendor"] == "ubiquiti"
+    mk = auth_client.post("/api/device-credentials", json={
+        "name": "Padrão", "username": USER, "password": PASSWORD}).json()
+    assert mk["vendor"] == "mikrotik"
+    assert [c["name"] for c in auth_client.get("/api/device-credentials",
+                                               params={"vendor": "ubiquiti"}).json()] == ["Rádios"]
+
+    base = {"name": "PTP A", "kind": "network", "vendor": "ubiquiti", "protocol": "ssh",
+            "mgmt_ip": "10.0.0.5", "expected_interval_hours": 24, "slug": "ptp-a"}
+    # credencial de outro fabricante não serve
+    assert auth_client.post("/api/clients", json=base | {"pull_credential_id": mk["id"]}).status_code == 422
+    r = auth_client.post("/api/clients", json=base | {"pull_credential_id": ubnt["id"]})
+    assert r.status_code == 201, r.text
+    r = auth_client.get("/api/clients", params={"vendor": "ubiquiti"})
+    assert [c["slug"] for c in r.json()] == ["ptp-a"]

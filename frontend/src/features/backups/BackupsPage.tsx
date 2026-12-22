@@ -10,6 +10,7 @@ import { useAuth } from "../../lib/auth";
 import { useFmtDate } from "../../lib/datetime";
 import { fmtBytes, fmtDuration } from "../../lib/format";
 import { KIND_LABEL, type Backup, type BackupDetail, type Client } from "../../lib/types";
+import { PULL_VENDORS, type PullVendor } from "../mikrotik/pullVendors";
 
 function durationOf(b: Backup) {
   if (!b.started_at || !b.finished_at) return null;
@@ -262,7 +263,7 @@ function BackupDetailModal({ id, onClose }: { id: number | null; onClose: () => 
 }
 
 /** `vendor` = página filtrada por fabricante (ex.: MikroTik → Backups). */
-export default function BackupsPage({ vendor }: { vendor?: "mikrotik" }) {
+export default function BackupsPage({ vendor }: { vendor?: PullVendor }) {
   const fmtDate = useFmtDate();
   const [params, setParams] = useSearchParams();
   const [page, setPage] = useState(1);
@@ -304,10 +305,10 @@ export default function BackupsPage({ vendor }: { vendor?: "mikrotik" }) {
   return (
     <div>
       <PageHeader
-        title={vendor ? "Backups — MikroTik" : "Backups"}
+        title={vendor ? `Backups — ${PULL_VENDORS[vendor].label}` : "Backups"}
         subtitle={
           vendor
-            ? "Configurações exportadas dos MikroTik e o resultado da verificação"
+            ? PULL_VENDORS[vendor].backupsSubtitle
             : "Execuções recebidas dos clientes e o resultado da verificação"
         }
         actions={<RefreshButton keys={["backups", "backup"]} />}
@@ -322,7 +323,7 @@ export default function BackupsPage({ vendor }: { vendor?: "mikrotik" }) {
           title="Mostra só as execuções que contêm uma parte com esse nome (ex.: a conta do cPanel)"
         />
         <select className="input max-w-[14rem]" value={clientId} onChange={(e) => setParam("client", e.target.value)}>
-          <option value="">{vendor ? "Todos os MikroTik" : "Todas as origens"}</option>
+          <option value="">{vendor ? `Todos os ${PULL_VENDORS[vendor].label}` : "Todas as origens"}</option>
           {vendor && clients.data?.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -331,7 +332,7 @@ export default function BackupsPage({ vendor }: { vendor?: "mikrotik" }) {
           {!vendor && (["server", "network"] as const).map((k) => {
             const items = clients.data?.filter((c) => c.kind === k) ?? [];
             return items.length ? (
-              <optgroup key={k} label={k === "server" ? "Servidores" : "FTP/TFTP e MikroTik"}>
+              <optgroup key={k} label={k === "server" ? "Servidores" : "FTP/TFTP, MikroTik e Ubiquiti"}>
                 {items.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}

@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+import re
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -6,7 +8,12 @@ from app.api.deps import client_ip, enforce_csrf, require_admin, require_operato
 from app.core import crypto
 from app.core.db import get_db
 from app.models import Client, DeviceCredential, SystemUser
-from app.schemas.device_credential import DeviceCredentialCreate, DeviceCredentialOut, DeviceCredentialUpdate
+from app.schemas.device_credential import (
+    ROS_PASSWORD,
+    DeviceCredentialCreate,
+    DeviceCredentialOut,
+    DeviceCredentialUpdate,
+)
 from app.services import audit
 
 router = APIRouter(prefix="/device-credentials", tags=["device-credentials"],
@@ -27,12 +34,21 @@ def _check_name(db: Session, name: str, own_id: int = 0) -> None:
         raise HTTPException(status.HTTP_409_CONFLICT, "já existe uma credencial com este nome")
 
 
+def _check_password(vendor: str, password: str) -> None:
+    if vendor == "mikrotik" and not re.match(ROS_PASSWORD, password):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            "senha do MikroTik: 8 a 64 caracteres, sem espaço, aspas, \\, $ ou ?")
+
+
 @router.get("", response_model=list[DeviceCredentialOut])
 def list_credentials(
-    db: Session = Depends(get_db), _: SystemUser = Depends(require_operator)
+    vendor: str | None = Query(None, max_length=16),
+    db: Session = Depends(get_db), _: SystemUser = Depends(require_operator),
 ) -> list[DeviceCredentialOut]:
-    rows = db.execute(select(DeviceCredential).order_by(DeviceCredential.name)).scalars()
-    return [_to_out(db, c) for c in rows]
+    stmt = select(DeviceCredential).order_by(DeviceCredential.name)
+    if vendor:
+        stmt = stmt.where(DeviceCredential.vendor == vendor)
+    return [_to_out(db, c) for c in db.execute(stmt).scalars()]
 
 
 @router.post("", response_model=DeviceCredentialOut, status_code=status.HTTP_201_CREATED)
@@ -41,13 +57,14 @@ def create_credential(
     db: Session = Depends(get_db), actor: SystemUser = Depends(require_admin),
 ) -> DeviceCredentialOut:
     _check_name(db, body.name)
+    _check_password(body.vendor, body.password)
     c = DeviceCredential(name=body.name, username=body.username, password_enc=crypto.encrypt(body.password),
-                         port=body.port, description=body.description)
+                         vendor=body.vendor, port=body.port, description=body.description)
     db.add(c)
     db.flush()
     audit.record(db, action="create", entity_type="device_credential", entity_id=c.id,
                  actor_id=actor.id, actor_username=actor.username, ip_address=client_ip(request),
-                 after={"name": c.name, "username": c.username, "port": c.port})
+                 after={"name": c.name, "vendor": c.vendor, "username": c.username, "port": c.port})
     db.commit()
     return _to_out(db, c)
 
@@ -71,6 +88,7 @@ def update_credential(
     if body.description is not None:
         c.description = body.description or None
     if body.password:
+        _check_password(c.vendor, body.password)
         c.password_enc = crypto.encrypt(body.password)
     audit.record(db, action="update", entity_type="device_credential", entity_id=c.id,
                  actor_id=actor.id, actor_username=actor.username, ip_address=client_ip(request),

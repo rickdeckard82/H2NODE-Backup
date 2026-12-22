@@ -333,7 +333,7 @@ def test_puller_idle_on_secondary(monkeypatch):
     from app import puller
 
     monkeypatch.setattr(settings, "replica_role", "secondary")
-    monkeypatch.setattr(puller.mikrotik, "claim_due", lambda db: pytest.fail("secundário não coleta"))
+    monkeypatch.setattr(puller.sshpull, "claim_due", lambda db: pytest.fail("secundário não coleta"))
     assert puller.run_once(None, None) == 0
 
 

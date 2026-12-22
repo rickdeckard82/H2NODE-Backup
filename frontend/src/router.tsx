@@ -12,6 +12,7 @@ const DevicesPage = lazy(() => import("./features/devices/DevicesPage"));
 const MikrotikPage = lazy(() => import("./features/mikrotik/MikrotikPage"));
 const MikrotikCredentialsPage = lazy(() => import("./features/mikrotik/MikrotikCredentialsPage"));
 const MikrotikHelpPage = lazy(() => import("./features/help/MikrotikHelpPage"));
+const UbiquitiHelpPage = lazy(() => import("./features/help/UbiquitiHelpPage"));
 const FtpAccountsPage = lazy(() => import("./features/settings/FtpAccountsPage"));
 const AccountsPage = lazy(() => import("./features/accounts/AccountsPage"));
 const DownloadsPage = lazy(() => import("./features/downloads/DownloadsPage"));
@@ -80,13 +81,23 @@ export const router = createBrowserRouter([
       { index: true, element: <DashboardPage /> },
       { path: "clients", element: <ClientsPage /> },
       { path: "devices", element: <DevicesPage /> },
-      { path: "mikrotik", element: <MikrotikPage /> },
+      { path: "mikrotik", element: <MikrotikPage key="mikrotik" /> },
       { path: "mikrotik/backups", element: <BackupsPage key="mikrotik" vendor="mikrotik" /> },
       {
         path: "mikrotik/credentials",
         element: (
           <Protected roles={["admin", "operator"]}>
-            <MikrotikCredentialsPage />
+            <MikrotikCredentialsPage key="mikrotik" />
+          </Protected>
+        ),
+      },
+      { path: "ubiquiti", element: <MikrotikPage key="ubiquiti" vendor="ubiquiti" /> },
+      { path: "ubiquiti/backups", element: <BackupsPage key="ubiquiti" vendor="ubiquiti" /> },
+      {
+        path: "ubiquiti/credentials",
+        element: (
+          <Protected roles={["admin", "operator"]}>
+            <MikrotikCredentialsPage key="ubiquiti" vendor="ubiquiti" />
           </Protected>
         ),
       },
@@ -138,6 +149,7 @@ export const router = createBrowserRouter([
       { path: "help/huawei", element: <HuaweiHelpPage /> },
       { path: "help/datacom", element: <DatacomHelpPage /> },
       { path: "help/mikrotik", element: <MikrotikHelpPage /> },
+      { path: "help/ubiquiti", element: <UbiquitiHelpPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
   },

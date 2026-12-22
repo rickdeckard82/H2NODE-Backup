@@ -1,4 +1,4 @@
-export const APP_VERSION = "0.9.29";
+export const APP_VERSION = "0.9.30";
 
 export interface ChangelogEntry {
   version: string;
@@ -8,6 +8,15 @@ export interface ChangelogEntry {
 
 /** Mais recente primeiro. */
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "0.9.30",
+    date: "2026-12-22",
+    changes: [
+      "Ubiquiti: novo menu com Hosts, Backups e Usuário de acesso. O H2NODE Backup entra por SSH em cada rádio airOS, copia o system.cfg (o mesmo arquivo do backup da interface web), confere, cifra e guarda cada versão. Passo a passo e restauração em Ajuda → Ubiquiti (airOS).",
+      "Usuários de acesso: cada fabricante tem os seus. Os já cadastrados continuam no MikroTik; os do Ubiquiti aceitam a senha que o rádio já usa, sem as restrições de caracteres do RouterOS.",
+      "Coletor: os registros do log passam a se chamar ssh_pull_ok, ssh_pull_failed, ssh_pull_no_public_key e ssh_pull_record_error (antes mikrotik_…) e trazem o fabricante. Atualize alertas ou filtros que procurem os nomes antigos.",
+    ],
+  },
   {
     version: "0.9.29",
     date: "2026-12-16",

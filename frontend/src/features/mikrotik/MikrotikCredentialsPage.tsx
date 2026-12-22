@@ -7,6 +7,7 @@ import { useAuth } from "../../lib/auth";
 import { useFmtDate } from "../../lib/datetime";
 import type { DeviceCredential, ServerInfo } from "../../lib/types";
 import { CopyBlock } from "../clients/ClientsPage";
+import { PULL_VENDORS, type PullVendor } from "./pullVendors";
 import { routerosUserCommands, serverAddress } from "./routeros";
 
 interface FormState {
@@ -68,7 +69,9 @@ function CommandsModal({
   );
 }
 
-export default function MikrotikCredentialsPage() {
+export default function MikrotikCredentialsPage({ vendor = "mikrotik" }: { vendor?: PullVendor }) {
+  const cfg = PULL_VENDORS[vendor];
+  const isMk = vendor === "mikrotik";
   const { can } = useAuth();
   const fmtDate = useFmtDate();
   const qc = useQueryClient();
@@ -78,8 +81,8 @@ export default function MikrotikCredentialsPage() {
   const isAdmin = can("admin");
 
   const list = useQuery({
-    queryKey: ["device-credentials"],
-    queryFn: () => api.get<DeviceCredential[]>("/device-credentials"),
+    queryKey: ["device-credentials", vendor],
+    queryFn: () => api.get<DeviceCredential[]>("/device-credentials", { vendor }),
   });
   const invalidate = () => qc.invalidateQueries({ queryKey: ["device-credentials"] });
 
@@ -94,14 +97,14 @@ export default function MikrotikCredentialsPage() {
       if (f.password) body.password = f.password;
       return f.id
         ? api.patch<DeviceCredential>(`/device-credentials/${f.id}`, body)
-        : api.post<DeviceCredential>("/device-credentials", body);
+        : api.post<DeviceCredential>("/device-credentials", { ...body, vendor });
     },
     onSuccess: (cred, f) => {
       toast("ok", "Credencial salva");
       setForm(null);
       invalidate();
       // senha nova ou usuário novo: mostra os comandos já com a senha (única vez)
-      if (!f.id || f.password) setCmds({ cred, password: f.password || null });
+      if (isMk && (!f.id || f.password)) setCmds({ cred, password: f.password || null });
     },
     onError: (e) => toast("err", e instanceof ApiError ? e.detail : "Erro ao salvar"),
   });
@@ -118,16 +121,26 @@ export default function MikrotikCredentialsPage() {
   return (
     <div>
       <PageHeader
-        title="MikroTik — usuário de acesso"
-        subtitle="Usuário e senha com que o H2NODE Backup entra por SSH nos MikroTik para exportar a configuração"
-        actions={isAdmin && <Button onClick={() => setForm({ ...empty })}>Nova credencial</Button>}
+        title={`${cfg.label} — usuário de acesso`}
+        subtitle={`Usuário e senha com que o H2NODE Backup entra por SSH nos ${cfg.label} para copiar a configuração`}
+        actions={
+          isAdmin && <Button onClick={() => setForm({ ...empty, username: isMk ? empty.username : "" })}>Nova credencial</Button>
+        }
       />
 
-      <Card className="mb-3 text-sm text-slate-600 dark:text-slate-300">
-        Crie o mesmo usuário em todos os MikroTik que vão usar a credencial (botão <b>Comandos</b>): ele só tem login SSH,
-        leitura e dados sensíveis. A senha fica cifrada no servidor e não volta para a tela. Precisa de usuários diferentes
-        para grupos de equipamentos? Crie mais de uma credencial.
-      </Card>
+      {isMk ? (
+        <Card className="mb-3 text-sm text-slate-600 dark:text-slate-300">
+          Crie o mesmo usuário em todos os MikroTik que vão usar a credencial (botão <b>Comandos</b>): ele só tem login SSH,
+          leitura e dados sensíveis. A senha fica cifrada no servidor e não volta para a tela. Precisa de usuários diferentes
+          para grupos de equipamentos? Crie mais de uma credencial.
+        </Card>
+      ) : (
+        <Card className="mb-3 text-sm text-slate-600 dark:text-slate-300">
+          Use o usuário <b>administrador</b> do airOS (a conta somente leitura não entra por SSH) e deixe ligado o{" "}
+          <i>SSH Server</i> em <b>Services</b>, aceitando o IP do servidor do H2NODE Backup. A senha fica cifrada no
+          servidor e não volta para a tela. Rádios com usuários ou senhas diferentes? Crie mais de uma credencial.
+        </Card>
+      )}
 
       <Card className="overflow-x-auto p-0">
         <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
@@ -152,7 +165,8 @@ export default function MikrotikCredentialsPage() {
             {list.data?.length === 0 && (
               <tr>
                 <td className="td text-slate-400 dark:text-slate-500" colSpan={6}>
-                  Nenhuma credencial. {isAdmin ? "Crie a primeira para cadastrar os MikroTik." : "Peça a um administrador para criar."}
+                  Nenhuma credencial.{" "}
+                  {isAdmin ? `Crie a primeira para cadastrar os ${cfg.label}.` : "Peça a um administrador para criar."}
                 </td>
               </tr>
             )}
@@ -168,12 +182,14 @@ export default function MikrotikCredentialsPage() {
                 <td className="td">{fmtDate(c.updated_at)}</td>
                 <td className="td text-right">
                   <div className="flex justify-end gap-3">
-                    <button
-                      className="text-brand-600 hover:underline dark:text-brand-400"
-                      onClick={() => setCmds({ cred: c, password: null })}
-                    >
-                      Comandos
-                    </button>
+                    {isMk && (
+                      <button
+                        className="text-brand-600 hover:underline dark:text-brand-400"
+                        onClick={() => setCmds({ cred: c, password: null })}
+                      >
+                        Comandos
+                      </button>
+                    )}
                     {isAdmin && (
                       <>
                         <button
@@ -230,7 +246,7 @@ export default function MikrotikCredentialsPage() {
             </Field>
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="sm:col-span-2">
-                <Field label="Usuário no MikroTik">
+                <Field label={`Usuário no ${cfg.label}`}>
                   <input
                     className="input font-mono"
                     value={form.username}
@@ -258,17 +274,19 @@ export default function MikrotikCredentialsPage() {
               label={form.id ? "Nova senha (opcional)" : "Senha"}
               hint={
                 form.id
-                  ? "Ao trocar, troque também em todos os MikroTik desta credencial."
-                  : "8 a 64 caracteres, sem espaço, aspas, \\, $ ou ? (atrapalham no terminal do RouterOS)."
+                  ? `Ao trocar, troque também em todos os ${cfg.label} desta credencial.`
+                  : isMk
+                    ? "8 a 64 caracteres, sem espaço, aspas, \\, $ ou ? (atrapalham no terminal do RouterOS)."
+                    : "A senha que o rádio já usa."
               }
             >
               <input
                 className="input font-mono"
                 type="password"
                 autoComplete="new-password"
-                minLength={8}
-                maxLength={64}
-                pattern={'[^\\s"\\\\$?]+'}
+                minLength={isMk ? 8 : 1}
+                maxLength={isMk ? 64 : 128}
+                pattern={isMk ? '[^\\s"\\\\$?]+' : undefined}
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
                 required={!form.id}

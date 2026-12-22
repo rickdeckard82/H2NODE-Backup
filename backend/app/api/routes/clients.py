@@ -17,7 +17,7 @@ from app.schemas.client import (
     FtpAccountOption,
     UploadTokenOut,
 )
-from app.services import audit, gpg, mikrotik, receivers, sshkeys, storage
+from app.services import audit, gpg, receivers, sshkeys, sshpull, storage
 from app.services.health import client_health
 from app.services.retention import delete_backup_files
 
@@ -32,7 +32,7 @@ def _to_out(db: Session, c: Client) -> ClientOut:
         )
     ).scalar_one()
     out.health = client_health(c)
-    out.pull_host_key_fingerprint = mikrotik.host_key_fingerprint(c.pull_host_key)
+    out.pull_host_key_fingerprint = sshpull.host_key_fingerprint(c.pull_host_key)
     if c.ftp_account_id:
         acc = db.get(FtpAccount, c.ftp_account_id)
         out.ftp_user = acc.username if acc else None
@@ -151,20 +151,21 @@ def _check_shared_ip(db: Session, c: Client) -> None:
 
 
 def _apply_pull(db: Session, c: Client) -> None:
-    """MikroTik é o único coletado por SSH: exige credencial e intervalo; os outros
-    fabricantes não usam nada disso."""
-    if (c.vendor == "mikrotik") != (c.protocol == "ssh"):
+    """MikroTik e Ubiquiti são coletados por SSH: exigem credencial (do mesmo fabricante)
+    e intervalo; os outros fabricantes não usam nada disso."""
+    if (c.vendor in sshpull.PULL_COMMANDS) != (c.protocol == "ssh"):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            "MikroTik é coletado por SSH (e só ele usa SSH)")
+                            "MikroTik e Ubiquiti são coletados por SSH (e só eles usam SSH)")
     if c.protocol != "ssh":
         c.pull_credential_id = c.pull_port = c.pull_host_key = None
         c.pull_next_at = c.pull_error = None
         return
-    if not c.pull_credential_id or db.get(DeviceCredential, c.pull_credential_id) is None:
+    cred = db.get(DeviceCredential, c.pull_credential_id) if c.pull_credential_id else None
+    if cred is None or cred.vendor != c.vendor:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "escolha a credencial de acesso")
     if c.expected_interval_hours < 1:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            "MikroTik precisa de um intervalo de coleta (em horas)")
+                            "equipamento coletado por SSH precisa de um intervalo de coleta (em horas)")
 
 
 def _sync_all(db: Session) -> None:
@@ -400,7 +401,7 @@ def accept_host_key(
 ) -> ClientOut:
     """Esquece a chave de host fixada: a próxima coleta (já agendada) fixa a que vier."""
     c = _pull_client(db, client_id)
-    before = mikrotik.host_key_fingerprint(c.pull_host_key)
+    before = sshpull.host_key_fingerprint(c.pull_host_key)
     c.pull_host_key = None
     c.pull_next_at = utcnow()
     audit.record(db, action="accept_host_key", entity_type="client", entity_id=c.id,

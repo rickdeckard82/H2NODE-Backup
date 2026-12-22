@@ -55,6 +55,21 @@ const NAV: NavEntry[] = [
     ],
   },
   {
+    label: "Ubiquiti",
+    icon: "router",
+    children: [
+      { to: "/ubiquiti", label: "Hosts", icon: "router", end: true },
+      { to: "/ubiquiti/backups", label: "Backups", icon: "archive" },
+      {
+        to: "/ubiquiti/credentials",
+        label: "Usuário de acesso",
+        icon: "key",
+        roles: ["admin", "operator"],
+        primaryOnly: true,
+      },
+    ],
+  },
+  {
     label: "Configuração",
     icon: "settings",
     children: [
@@ -79,6 +94,7 @@ const NAV: NavEntry[] = [
       { to: "/help/huawei", label: "Huawei (VRP)", icon: "router" },
       { to: "/help/datacom", label: "Datacom (DmOS)", icon: "router" },
       { to: "/help/mikrotik", label: "MikroTik (RouterOS)", icon: "router" },
+      { to: "/help/ubiquiti", label: "Ubiquiti (airOS)", icon: "router" },
       { to: "/help/unm2000", label: "UNM2000 (Fiberhome)", icon: "router" },
     ],
   },

@@ -4,7 +4,7 @@ Usada duas vezes: na recepção (conteúdo ainda em claro, antes de cifrar) e na
 verificação profunda (depois de decifrar). Formatos aceitos:
 
 - texto puro (Datacom DmOS `show running-config`, Huawei .cfg, Fiberhome `config_<IP>_<data>`,
-  MikroTik `/export`);
+  MikroTik `/export`, Ubiquiti airOS `system.cfg`);
 - gzip (Juniper archival: `<host>_juniper.conf.gz_AAAAMMDD_HHMMSS`);
 - zip (Huawei pode enviar o `vrpcfg.zip`);
 - tar.gz (A10 ACOS `backup system`: startup-config + aFleX + certificados).
@@ -19,7 +19,7 @@ import zipfile
 import zlib
 from dataclasses import dataclass
 
-VENDORS = ("datacom", "huawei", "juniper", "a10", "fiberhome", "mikrotik", "generic", "files")
+VENDORS = ("datacom", "huawei", "juniper", "a10", "fiberhome", "mikrotik", "ubiquiti", "generic", "files")
 VENDOR_LABEL = {
     "datacom": "Datacom (DmOS)",
     "huawei": "Huawei (VRP)",
@@ -27,6 +27,7 @@ VENDOR_LABEL = {
     "a10": "A10 (ACOS)",
     "fiberhome": "Fiberhome (OLT / UNM2000)",
     "mikrotik": "MikroTik (RouterOS)",
+    "ubiquiti": "Ubiquiti (airOS)",
     "generic": "Genérico",
     "files": "Arquivos e bancos (FTP)",
 }
@@ -166,6 +167,11 @@ def check(data: bytes, vendor: str | None) -> ConfigCheck:
             return ConfigCheck(False, "o RouterOS respondeu com erro em vez da exportação", lines, fmt)
         if "by routeros" not in low and not any(ln.startswith("/") for ln in stripped):
             return ConfigCheck(False, "não parece um /export do RouterOS", lines, fmt)
+    elif vendor == "ubiquiti" and not (
+        all("=" in ln for ln in stripped)
+        and any(ln.startswith(("radio.", "netconf.", "system.")) for ln in stripped)
+    ):
+        return ConfigCheck(False, "não parece um system.cfg do airOS (linhas chave=valor)", lines, fmt)
     elif vendor == "datacom" and not any(ln.startswith(_DMOS_TOP_LEVEL) for ln in stripped):
         return ConfigCheck(False, "não parece um running-config DmOS", lines, fmt)
 

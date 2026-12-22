@@ -10,8 +10,9 @@ SLUG_PATTERN = r"^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$"
 
 
 Kind = Literal["server", "network"]
-Vendor = Literal["datacom", "huawei", "juniper", "a10", "fiberhome", "mikrotik", "generic", "files"]
-# ssh = o coletor busca (MikroTik); ftp/tftp = o equipamento envia
+Vendor = Literal["datacom", "huawei", "juniper", "a10", "fiberhome", "mikrotik", "ubiquiti", "generic",
+                 "files"]
+# ssh = o coletor busca (MikroTik, Ubiquiti); ftp/tftp = o equipamento envia
 Protocol = Literal["ftp", "tftp", "ssh"]
 
 

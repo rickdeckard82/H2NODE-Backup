@@ -11,8 +11,9 @@ retenção, verificação e alertas iguais aos dos servidores Linux).
                                      worker: valida → cifra (GPG) → apaga o original → store/
 ```
 
-> MikroTik é o contrário: o servidor **busca** a configuração por SSH. Veja
-> [MikroTik (coleta por SSH)](#mikrotik-coleta-por-ssh) no fim desta página.
+> MikroTik e Ubiquiti são o contrário: o servidor **busca** a configuração por SSH. Veja
+> [MikroTik (coleta por SSH)](#mikrotik-coleta-por-ssh) e
+> [Ubiquiti airOS (coleta por SSH)](#ubiquiti-airos-coleta-por-ssh) no fim desta página.
 
 ## Cadastro
 
@@ -25,7 +26,7 @@ retenção, verificação e alertas iguais aos dos servidores Linux).
    - **FTP**: cada cadastro do IP precisa da sua **Conta FTP** (campo do cadastro) — o
      login diz de quem é o arquivo; com um cadastro só, "Qualquer conta" basta;
    - **TFTP** (sem login): um cadastro TFTP por IP;
-   - **SSH** (MikroTik): o coletor é quem conecta, não disputa o IP.
+   - **SSH** (MikroTik, Ubiquiti): o coletor é quem conecta, não disputa o IP.
 3. **Comandos**: o painel mostra o que colar no equipamento.
 4. Libere o IP no firewall: `sudo ./scripts/ufw-setup.sh device <IP> ftp|tftp`.
 
@@ -95,6 +96,8 @@ não leem nada.
 | Juniper | `.gz` íntegro, bloco `system`, chaves `{ }` balanceadas |
 | Datacom | texto com comandos de primeiro nível do DmOS (`hostname`, `dot1q`, `interface`…) |
 | Fiberhome (OLT / UNM2000) | texto da OLT com `!WOS system config file` ou `hostname`; cada OLT envia o próprio arquivo (`<ID>_<MMDD>`) e é um equipamento (IP de origem = IP da OLT); o **IP da UNM2000** é informado em cada OLT (campo "IP da UNM2000") |
+| MikroTik | saída do `/export` (cabeçalho `by RouterOS` ou comandos `/…`), sem mensagem de erro do console |
+| Ubiquiti (airOS) | `system.cfg`: todas as linhas `chave=valor`, com chaves `radio.`, `netconf.` ou `system.` |
 | Genérico | texto não vazio com 3+ linhas |
 
 Arquivo vazio, truncado ou binário vira backup **com falha** (aparece no painel).
@@ -212,6 +215,8 @@ Página **FTP Firmwares**: o administrador envia imagens de firmware e os equipa
 
 Detalhes:
 
+- O código do coletor é `backend/app/services/sshpull.py`, o mesmo para MikroTik e Ubiquiti:
+  muda só o comando e a extensão do arquivo (`PULL_COMMANDS`).
 - O intervalo de coleta (mín. 1 h) é também o prazo do alerta de atraso. **Coletar
   agora** agenda para o próximo ciclo do puller (`WORKER_POLL_SECONDS`).
 - RouterOS 6 não conhece `show-sensitive`: o puller repete com `/export`, que no 6 já
@@ -223,3 +228,36 @@ Detalhes:
   mudar sem motivo, investigue antes de clicar em **Aceitar nova chave**.
 - `.env`: `PULL_CONCURRENCY` (coletas simultâneas, padrão 4) e `PULL_TIMEOUT_SECONDS`
   (segundos sem resposta, padrão 60). Logs: `docker compose logs -f puller`.
+
+## Ubiquiti airOS (coleta por SSH)
+
+```
+ puller ──SSH (porta da credencial)──▶ rádio airOS: cat /tmp/system.cfg
+   │  valida → cifra na memória (chave pública) → store/<equipamento>/<execução>/<equipamento>.cfg
+   ▼
+ worker: decifra em streaming e revalida (verificação profunda)
+```
+
+O `/tmp/system.cfg` é o mesmo arquivo do **Download** em *System → Configuration Management*
+(ex.: `XW-F09FC2E4ECE1.cfg`): o backup restaura pela interface web do rádio. Funciona com os
+rádios airOS (M/XW e AC), que guardam a configuração nesse arquivo.
+
+1. No rádio: **Services → SSH Server** ligado, com *Password Authentication*. Se a gerência
+   tem filtro, libere o IP do servidor. No servidor não há porta para abrir.
+2. **Ubiquiti → Usuário de acesso** (admin): credencial com o usuário **administrador** do
+   airOS e a senha dele (a conta somente leitura não entra por SSH). Sem as restrições de
+   caracteres do MikroTik. As credenciais do Ubiquiti são separadas das do MikroTik
+   (`device_credential.vendor`) e um rádio só aceita credencial do Ubiquiti.
+3. **Ubiquiti → Hosts**: cadastre (IP, porta opcional, credencial, intervalo de coleta) ou use
+   **Importar lista** — uma linha por host, `IP[:porta] [nome]`.
+
+Restauração: baixe e decifre o `.cfg` e envie em *System → Configuration Management →
+Upload Configuration* (Upload, Apply), ou por SSH:
+
+```
+scp radio.cfg ubnt@<ip-do-radio>:/tmp/system.cfg
+ssh ubnt@<ip-do-radio> 'cfgmtd -w -p /etc/ && reboot'
+```
+
+O restante (intervalo, Coletar agora, falhas, chave de host fixada, `PULL_CONCURRENCY`,
+`PULL_TIMEOUT_SECONDS`) é igual ao MikroTik. Passo a passo em **Ajuda → Ubiquiti (airOS)**.

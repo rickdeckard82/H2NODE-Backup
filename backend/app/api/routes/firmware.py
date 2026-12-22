@@ -90,7 +90,8 @@ def _settings_out(row: FirmwareSettings | None) -> FirmwareSettingsOut:
 
 
 # mesmos fabricantes do "Tipo" dos equipamentos, sem "Arquivos e bancos"
-FirmwareVendor = Literal["datacom", "huawei", "juniper", "a10", "fiberhome", "mikrotik", "generic"]
+FirmwareVendor = Literal["datacom", "huawei", "juniper", "a10", "fiberhome", "mikrotik", "ubiquiti",
+                         "generic"]
 
 
 class FirmwareInfoIn(BaseModel):

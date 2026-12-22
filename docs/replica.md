@@ -8,7 +8,7 @@ Um segundo H2NODE Backup que recebe do principal, a cada `REPLICA_INTERVAL_MINUT
 - os **servidores e equipamentos** cadastrados, o **histórico de backups** (com componentes,
   status e verificação);
 - os **usuários do painel**, com senha, papel e 2FA (segredo e códigos de recuperação);
-- as **configurações**: contas FTP, usuários de acesso do MikroTik (senha recifrada com a
+- as **configurações**: contas FTP, usuários de acesso do MikroTik e do Ubiquiti (senha recifrada com a
   `FERNET_KEY` do secundário), FTP de firmwares (acesso e comentários) e Zabbix (token e redes).
 
 O painel do secundário é o mesmo do principal, com uma faixa azul no topo
@@ -19,7 +19,7 @@ própria conta também vêm do principal: trocá-los no secundário vale só at�
 
 O que **não** vai para o secundário: os arquivos de firmware, a auditoria e as sessões. As
 chaves (GPG e a chave de host do SSH) são copiadas uma vez na instalação (passo 2 abaixo). O
-secundário também não recebe nada de agentes ou equipamentos e não coleta os MikroTiks (worker,
+secundário também não recebe nada de agentes ou equipamentos e não coleta os MikroTiks e rádios Ubiquiti (worker,
 sshd, FTP/TFTP e coletor ficam ociosos), mesmo tendo as credenciais.
 
 ## Como funciona
@@ -104,7 +104,7 @@ inicial do secundário deixa de existir, se não estiver lá).
   decifre ([restore.md](restore.md)).
 - **Promover o secundário:** troque `REPLICA_ROLE=secondary` por `primary` (e esvazie
   `REPLICA_URL`), `docker compose up -d` e aponte o DNS/`SSH_PUBLIC_HOST` para ele. Já está tudo
-  lá: servidores, equipamentos, usuários, contas FTP, usuários de acesso do MikroTik, FTP de
+  lá: servidores, equipamentos, usuários, contas FTP, usuários de acesso do MikroTik e do Ubiquiti, FTP de
   firmwares, Zabbix, as chaves SSH dos agentes e os tokens dos clientes Windows. O coletor volta
-  a buscar os MikroTiks e os receptores FTP/TFTP voltam a aceitar os equipamentos. Só os arquivos
+  a buscar os MikroTiks e rádios Ubiquiti e os receptores FTP/TFTP voltam a aceitar os equipamentos. Só os arquivos
   de firmware precisam ser enviados de novo.

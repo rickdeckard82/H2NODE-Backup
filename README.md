@@ -36,7 +36,7 @@ origem, já preenchido com o endereço e a chave do seu servidor.
 | **ftp / tftp** | Recebem a configuração de switches, roteadores e OLTs (Datacom TFTP; Huawei, Juniper e Fiberhome/UNM2000 FTP). Só gravação, só IPs cadastrados; o worker cifra na chegada. Também servem, só para leitura, os firmwares da página **FTP Firmwares** às redes liberadas lá. Ver [docs/network-devices.md](docs/network-devices.md). |
 | **sshd** | Recebe os uploads. Só chave pública; cada cliente fica preso (`rrsync -wo -no-del`) à própria pasta, **só escrita** — não lê, não lista, não apaga. |
 | **worker** | Recebe os uploads completos, confere tamanho/SHA-256, **decifra em streaming e testa o conteúdo** (tar íntegro, dump completo), aplica retenção, reverifica periodicamente e mede o disco. |
-| **puller** | Coletor: entra por SSH nos **MikroTik**, roda `/export`, cifra em memória com a chave pública e grava o `.gpg`. Único serviço com saída para a rede além do proxy; não tem a chave privada. |
+| **puller** | Coletor: entra por SSH nos **MikroTik** e rádios **Ubiquiti**, roda `/export` (ou copia o `system.cfg`), cifra em memória com a chave pública e grava o `.gpg`. Único serviço com saída para a rede além do proxy; não tem a chave privada. |
 | **replicator** | Só no principal com `REPLICA_URL`: espelha no **servidor secundário** os `.gpg` (como estão, cifrados), os cadastros e os usuários do painel. Ver [docs/replica.md](docs/replica.md). |
 | **backend** | API de envio HTTPS do cliente Windows (só grava: cria execução, acrescenta bytes, fecha com o manifesto) e API do painel: login com senha (Argon2id) + 2FA opcional, papéis, auditoria, clientes, backups, dashboard. |
 | **frontend** | SPA servida por nginx (só em 127.0.0.1), encaminha `/api` ao backend. |
@@ -224,6 +224,16 @@ preso ao IP do servidor. Em **MikroTik → Hosts** cadastre um a um ou importe u
 (`/export` no RouterOS 6), valida, cifra e guarda; a chave SSH do equipamento é fixada
 na primeira coleta. Passo a passo e restauração em **Ajuda → MikroTik** e em
 [docs/network-devices.md](docs/network-devices.md#mikrotik-coleta-por-ssh).
+
+## Ubiquiti airOS (coleta por SSH)
+
+Mesmo coletor do MikroTik (`services/sshpull.py`), com menu próprio. Ligue o *SSH Server*
+no rádio, crie em **Ubiquiti → Usuário de acesso** a credencial com o usuário
+administrador do airOS (credenciais separadas das do MikroTik) e cadastre os rádios em
+**Ubiquiti → Hosts**. A cada intervalo o puller roda `cat /tmp/system.cfg` — o mesmo
+arquivo do backup da interface web —, valida, cifra e guarda como `<equipamento>.cfg`.
+Passo a passo e restauração em **Ajuda → Ubiquiti (airOS)** e em
+[docs/network-devices.md](docs/network-devices.md#ubiquiti-airos-coleta-por-ssh).
 
 ## Validação dos backups
 

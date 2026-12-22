@@ -10,6 +10,7 @@ import { useAuth } from "../../lib/auth";
 import { useFmtDate } from "../../lib/datetime";
 import { fmtAgo, fmtBytes } from "../../lib/format";
 import type { Client, DeviceCredential } from "../../lib/types";
+import { PULL_VENDORS, type PullVendor } from "./pullVendors";
 
 interface FormState {
   id?: number;
@@ -56,11 +57,13 @@ function parseLines(text: string) {
 }
 
 function ImportModal({
+  vendor,
   open,
   creds,
   onClose,
   onDone,
 }: {
+  vendor: PullVendor;
   open: boolean;
   creds: DeviceCredential[];
   onClose: () => void;
@@ -73,18 +76,19 @@ function ImportModal({
   const [log, setLog] = useState<{ line: string; ok: boolean }[]>([]);
   const rows = parseLines(text);
   const cred = credId || creds[0]?.id || 0;
+  const cfg = PULL_VENDORS[vendor];
 
   async function run() {
     setBusy(true);
     const out: { line: string; ok: boolean }[] = [];
     for (const r of rows) {
-      const slug = slugOf(r.name === r.ip ? `mk-${r.ip}` : r.name);
+      const slug = slugOf(r.name === r.ip ? `${cfg.slugPrefix}-${r.ip}` : r.name);
       try {
         await api.post<Client>("/clients", {
           slug,
           name: r.name,
           kind: "network",
-          vendor: "mikrotik",
+          vendor,
           protocol: "ssh",
           mgmt_ip: r.ip,
           pull_port: r.port,
@@ -114,7 +118,7 @@ function ImportModal({
     <Modal
       open={open}
       onClose={close}
-      title="Importar MikroTik em lote"
+      title={`Importar ${cfg.label} em lote`}
       wide
     >
       <div className="space-y-3 text-sm">
@@ -122,7 +126,7 @@ function ImportModal({
           <textarea
             className="input h-48 font-mono text-xs"
             value={text}
-            placeholder={"10.0.0.1 RB-Core\n10.0.0.2:2202 RB-POP-Centro\n10.0.0.3"}
+            placeholder={cfg.placeholder}
             onChange={(e) => setText(e.target.value)}
             disabled={busy}
           />
@@ -174,7 +178,8 @@ function ImportModal({
   );
 }
 
-export default function MikrotikPage() {
+export default function MikrotikPage({ vendor = "mikrotik" }: { vendor?: PullVendor }) {
+  const cfg = PULL_VENDORS[vendor];
   const { can, readOnly } = useAuth();
   const fmtDate = useFmtDate();
   const qc = useQueryClient();
@@ -186,14 +191,14 @@ export default function MikrotikPage() {
   const canEdit = can("operator") && !readOnly;
 
   const list = useQuery({
-    queryKey: ["clients", "mikrotik", q],
-    queryFn: () => api.get<Client[]>("/clients", { q, kind: "network", vendor: "mikrotik" }),
+    queryKey: ["clients", vendor, q],
+    queryFn: () => api.get<Client[]>("/clients", { q, kind: "network", vendor }),
     // acompanha a coleta pedida com "Coletar agora"
     refetchInterval: 15000,
   });
   const creds = useQuery({
-    queryKey: ["device-credentials"],
-    queryFn: () => api.get<DeviceCredential[]>("/device-credentials"),
+    queryKey: ["device-credentials", vendor],
+    queryFn: () => api.get<DeviceCredential[]>("/device-credentials", { vendor }),
     enabled: canEdit,
   });
   const credName = (id: number | null) => creds.data?.find((c) => c.id === id);
@@ -205,7 +210,7 @@ export default function MikrotikPage() {
         name: f.name,
         description: f.description || null,
         is_active: f.is_active,
-        vendor: "mikrotik",
+        vendor,
         protocol: "ssh",
         mgmt_ip: f.mgmt_ip.trim(),
         pull_port: f.pull_port ? Number(f.pull_port) : null,
@@ -219,7 +224,7 @@ export default function MikrotikPage() {
         : api.post<Client>("/clients", { ...body, slug: f.slug, kind: "network" });
     },
     onSuccess: (_c, f) => {
-      toast("ok", f.id ? "MikroTik salvo" : "MikroTik cadastrado — a primeira coleta sai em instantes");
+      toast("ok", f.id ? `${cfg.label} salvo` : `${cfg.label} cadastrado — a primeira coleta sai em instantes`);
       setForm(null);
       invalidate();
     },
@@ -251,8 +256,8 @@ export default function MikrotikPage() {
   return (
     <div>
       <PageHeader
-        title="MikroTik"
-        subtitle="O H2NODE Backup entra por SSH em cada MikroTik, exporta a configuração (/export), cifra e guarda"
+        title={cfg.label}
+        subtitle={cfg.subtitle}
         actions={
           <>
             <RefreshButton keys={["clients"]} />
@@ -262,7 +267,7 @@ export default function MikrotikPage() {
                   Importar lista
                 </Button>
                 <Button onClick={() => setForm(newForm())} disabled={!creds.data?.length}>
-                  Novo MikroTik
+                  Novo {cfg.label}
                 </Button>
               </>
             )}
@@ -273,12 +278,13 @@ export default function MikrotikPage() {
       {noCreds && (
         <Card className="mb-3 border-amber-200 bg-amber-50 text-sm text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
           Primeiro crie o usuário de acesso em{" "}
-          <Link className="font-semibold underline underline-offset-2" to="/mikrotik/credentials">
-            MikroTik → Usuário de acesso
-          </Link>{" "}
-          e crie esse usuário nos MikroTik. Passo a passo em{" "}
-          <Link className="font-semibold underline underline-offset-2" to="/help/mikrotik">
-            Ajuda → MikroTik
+          <Link className="font-semibold underline underline-offset-2" to={`${cfg.base}/credentials`}>
+            {cfg.label} → Usuário de acesso
+          </Link>
+          {vendor === "mikrotik" ? " e crie esse usuário nos MikroTik" : " com o usuário administrador dos rádios"}. Passo
+          a passo em{" "}
+          <Link className="font-semibold underline underline-offset-2" to={`/help/${vendor}`}>
+            Ajuda → {cfg.label}
           </Link>
           .
         </Card>
@@ -297,7 +303,7 @@ export default function MikrotikPage() {
         <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
           <thead className="bg-slate-50 dark:bg-slate-800/50">
             <tr>
-              <th className="th">MikroTik</th>
+              <th className="th">{cfg.label}</th>
               <th className="th">Acesso</th>
               <th className="th">Situação</th>
               <th className="th">Última coleta</th>
@@ -316,7 +322,7 @@ export default function MikrotikPage() {
             {list.data?.length === 0 && (
               <tr>
                 <td className="td text-slate-400 dark:text-slate-500" colSpan={6}>
-                  Nenhum MikroTik cadastrado.
+                  Nenhum {cfg.label} cadastrado.
                 </td>
               </tr>
             )}
@@ -442,7 +448,7 @@ export default function MikrotikPage() {
         </table>
       </Card>
 
-      <Modal open={!!form} onClose={() => setForm(null)} title={form?.id ? "Editar MikroTik" : "Novo MikroTik"} wide>
+      <Modal open={!!form} onClose={() => setForm(null)} title={form?.id ? `Editar ${cfg.label}` : `Novo ${cfg.label}`} wide>
         {form && (
           <form
             className="space-y-3"
@@ -571,7 +577,7 @@ export default function MikrotikPage() {
         )}
       </Modal>
 
-      <ImportModal open={importing} creds={creds.data ?? []} onClose={() => setImporting(false)} onDone={invalidate} />
+      <ImportModal vendor={vendor} open={importing} creds={creds.data ?? []} onClose={() => setImporting(false)} onDone={invalidate} />
       <DeleteClientModal client={delFor} onClose={() => setDelFor(null)} onDone={invalidate} />
     </div>
   );
