@@ -140,6 +140,7 @@ export default function DevicesPage() {
   const toast = useToast();
   const [q, setQ] = useState("");
   const [proto, setProto] = useState("");
+  const [vendorFilter, setVendorFilter] = useState("");
   const [form, setForm] = useState<FormState | null>(null);
   const [cfgFor, setCfgFor] = useState<Client | null>(null);
 
@@ -147,7 +148,7 @@ export default function DevicesPage() {
     queryKey: ["clients", "network", q],
     queryFn: () => api.get<Client[]>("/clients", { q, kind: "network" }),
     // MikroTik (coletado por SSH) tem menu próprio
-    select: (rows) => rows.filter((c) => c.protocol !== "ssh" && (!proto || c.protocol === proto)),
+    select: (rows) => rows.filter((c) => c.protocol !== "ssh" && (!proto || c.protocol === proto) && (!vendorFilter || c.vendor === vendorFilter)),
   });
   const ftpAccounts = useQuery({
     queryKey: ["ftp-account-options"],
@@ -211,6 +212,14 @@ export default function DevicesPage() {
           <option value="">Todos os envios</option>
           <option value="ftp">FTP</option>
           <option value="tftp">TFTP</option>
+        </select>
+        <select className="input max-w-[12rem]" value={vendorFilter} onChange={(e) => setVendorFilter(e.target.value)} aria-label="Tipo">
+          <option value="">Todos os tipos</option>
+          {(Object.keys(VENDOR_PROTOCOL) as PushVendor[]).map((v) => (
+            <option key={v} value={v}>
+              {VENDOR_LABEL[v]}
+            </option>
+          ))}
         </select>
       </Card>
 
