@@ -279,6 +279,14 @@ def drop_upload(slug: str, name: str, data: bytes, protocol: str = "ftp") -> Non
                        protocol=protocol, remote_path=name, size=len(data))
 
 
+def test_backups_filter_by_protocol_and_vendor(db, auth_client, mx1, keyring, keys):  # noqa: F811
+    drop_upload("mx1", "mx1_juniper.conf.gz_20261001_120000", gzip.compress(JUNOS_CFG))
+    assert netingest.scan(db) == 1
+    total = lambda **p: auth_client.get("/api/backups", params=p).json()["total"]  # noqa: E731
+    assert total(protocol="ftp") == 1 and total(protocol="tftp") == 0
+    assert total(vendor="juniper", protocol="ftp") == 1 and total(vendor="huawei") == 0
+
+
 def test_netingest_encrypts_and_verifies(db, mx1, keyring, keys):  # noqa: F811
     gz = gzip.compress(JUNOS_CFG)
     drop_upload("mx1", "mx1_juniper.conf.gz_20261001_120000", gz)

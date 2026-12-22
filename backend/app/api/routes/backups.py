@@ -45,6 +45,7 @@ def list_backups(
     client_id: int | None = None,
     # só os backups de equipamentos deste fabricante (ex.: mikrotik)
     vendor: str | None = Query(None, max_length=16),
+    protocol: str | None = Query(None, max_length=8),
     status_: BackupStatus | None = Query(None, alias="status"),
     verify_status: VerifyStatus | None = None,
     since: datetime | None = None,
@@ -66,6 +67,8 @@ def list_backups(
         stmt = stmt.where(Backup.client_id == client_id)
     if vendor:
         stmt = stmt.where(Backup.client_id.in_(select(Client.id).where(Client.vendor == vendor)))
+    if protocol:
+        stmt = stmt.where(Backup.client_id.in_(select(Client.id).where(Client.protocol == protocol)))
     if status_:
         stmt = stmt.where(Backup.status == status_)
     if verify_status:

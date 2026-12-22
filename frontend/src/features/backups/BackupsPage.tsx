@@ -9,7 +9,7 @@ import { api, ApiError, type Page } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useFmtDate } from "../../lib/datetime";
 import { fmtBytes, fmtDuration } from "../../lib/format";
-import { KIND_LABEL, type Backup, type BackupDetail, type Client } from "../../lib/types";
+import { KIND_LABEL, VENDOR_LABEL, type Backup, type BackupDetail, type Client, type Vendor } from "../../lib/types";
 import { PULL_VENDORS, type PullVendor } from "../mikrotik/pullVendors";
 
 function durationOf(b: Backup) {
@@ -272,6 +272,8 @@ export default function BackupsPage({ vendor }: { vendor?: PullVendor }) {
   const verify = params.get("verify") ?? "";
   const problems = params.get("problems") === "1";
   const qParam = params.get("q") ?? "";
+  const vendorParam = params.get("vendor") ?? "";
+  const protocol = params.get("protocol") ?? "";
   const open = params.get("open");
 
   function setParam(k: string, v: string) {
@@ -287,10 +289,11 @@ export default function BackupsPage({ vendor }: { vendor?: PullVendor }) {
     queryFn: () => api.get<Client[]>("/clients", { vendor }),
   });
   const list = useQuery({
-    queryKey: ["backups", vendor ?? "", clientId, status, verify, problems, qParam, page],
+    queryKey: ["backups", vendor ?? vendorParam, protocol, clientId, status, verify, problems, qParam, page],
     queryFn: () =>
       api.get<Page<Backup>>("/backups", {
-        vendor,
+        vendor: vendor ?? vendorParam,
+        protocol,
         client_id: clientId,
         status,
         verify_status: verify,
@@ -342,6 +345,24 @@ export default function BackupsPage({ vendor }: { vendor?: PullVendor }) {
             ) : null;
           })}
         </select>
+        {!vendor && (
+          <>
+            <select className="input max-w-[12rem]" value={vendorParam} onChange={(e) => setParam("vendor", e.target.value)} aria-label="Tipo">
+              <option value="">Todos os tipos</option>
+              {(Object.keys(VENDOR_LABEL) as Vendor[]).map((v) => (
+                <option key={v} value={v}>
+                  {VENDOR_LABEL[v]}
+                </option>
+              ))}
+            </select>
+            <select className="input max-w-[10rem]" value={protocol} onChange={(e) => setParam("protocol", e.target.value)} aria-label="Tipo de envio">
+              <option value="">Todos os envios</option>
+              <option value="ftp">FTP</option>
+              <option value="tftp">TFTP</option>
+              <option value="ssh">SSH</option>
+            </select>
+          </>
+        )}
         <select className="input max-w-[12rem]" value={status} onChange={(e) => setParam("status", e.target.value)}>
           <option value="">Qualquer resultado</option>
           <option value="ok">Sucesso</option>
