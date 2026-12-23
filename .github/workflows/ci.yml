@@ -1,0 +1,48 @@
+# Roda no GitHub e no Gitea (o Gitea lê .github/workflows quando não há .gitea/workflows).
+# O ponta a ponta (make test-e2e) fica fora: é pesado e precisa da stack inteira.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # mesma imagem do make test-backend: traz o gpg real que os testes usam
+      - name: Build
+        run: docker build --build-arg INSTALL_DEV=true -t h2node-backup-backend-test ./backend
+      - name: Lint e testes
+        run: docker run --rm h2node-backup-backend-test sh -c 'ruff check app tests && pytest -q'
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+      - name: Types
+        working-directory: frontend
+        run: npx tsc --noEmit
+      - name: Lint
+        working-directory: frontend
+        run: npx eslint . --max-warnings 0
+
+  agent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # pela entrada padrão: no runner do Gitea o -v do make lint-agent apontaria para o host
+      - name: shellcheck
+        run: |
+          for f in agent/h2node-backup-agent.sh agent/install.sh; do
+            echo "== $f"
+            docker run --rm -i koalaman/shellcheck:stable -S warning -s bash - < "$f"
+          done
