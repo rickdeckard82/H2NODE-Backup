@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { DeleteClientModal } from "../../components/DeleteClientModal";
 import { RefreshButton } from "../../components/RefreshButton";
-import { HealthBadge } from "../../components/status";
+import { HealthBadge, HealthSelect } from "../../components/status";
 import { Badge, Button, Card, Field, Modal, PageHeader, Spinner, useToast } from "../../components/ui";
 import { api, ApiError } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
@@ -186,6 +186,7 @@ export default function MikrotikPage({ vendor = "mikrotik" }: { vendor?: PullVen
   const [delFor, setDelFor] = useState<Client | null>(null);
   const toast = useToast();
   const [q, setQ] = useState("");
+  const [health, setHealth] = useState("");
   const [form, setForm] = useState<FormState | null>(null);
   const [importing, setImporting] = useState(false);
   const canEdit = can("operator") && !readOnly;
@@ -195,6 +196,7 @@ export default function MikrotikPage({ vendor = "mikrotik" }: { vendor?: PullVen
     queryFn: () => api.get<Client[]>("/clients", { q, kind: "network", vendor }),
     // acompanha a coleta pedida com "Coletar agora"
     refetchInterval: 15000,
+    select: (rows) => rows.filter((c) => !health || c.health === health),
   });
   const creds = useQuery({
     queryKey: ["device-credentials", vendor],
@@ -290,13 +292,14 @@ export default function MikrotikPage({ vendor = "mikrotik" }: { vendor?: PullVen
         </Card>
       )}
 
-      <Card className="mb-3">
+      <Card className="mb-3 flex flex-wrap gap-2">
         <input
           className="input max-w-xs"
           placeholder="Buscar por nome, identificador ou IP…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
+        <HealthSelect value={health} onChange={setHealth} />
       </Card>
 
       <Card className="overflow-x-auto p-0">
