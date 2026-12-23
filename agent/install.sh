@@ -80,11 +80,11 @@ fi
 if [ "$ADD_CRON" -eq 1 ]; then
     line="$CRON_SPEC $BIN run >/dev/null 2>&1"
     current="$(crontab -l 2>/dev/null || true)"
-    if printf '%s\n' "$current" | grep -q "$LEGACY_BIN run"; then
+    if grep -q "$LEGACY_BIN run" <<<"$current"; then
         # agendamento do Pulse Backup: mantém o horário, troca só o caminho
         printf '%s\n' "$current" | sed "s#$LEGACY_BIN run#$BIN run#" | crontab -
         echo "crontab do root: agendamento do Pulse Backup passou a chamar $BIN (horário mantido)."
-    elif printf '%s\n' "$current" | grep -q "$BIN run"; then
+    elif grep -q "$BIN run" <<<"$current"; then
         echo "crontab do root já tem o agente — mantido como está."
     else
         printf '%s\n%s\n' "$current" "$line" | sed '/^$/d' | crontab -
