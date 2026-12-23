@@ -151,6 +151,8 @@ def ftp_fw():
         fw={"ftp_user": FW_USER, "password_hash": hash_password(FW_PASS), "networks": ["127.0.0.1/32"],
             "ips": []},
     )
+    # registro de sessões do módulo: o close_all() de um teste anterior pode pular o on_disconnect
+    ftp_recv._fw_sessions.clear()
     srv = ftp_recv.build_server("127.0.0.1", 0, allow)
     threading.Thread(target=srv.serve_forever, kwargs=FTP_LOOP, daemon=True).start()
     yield srv
