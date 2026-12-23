@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { DeleteClientModal } from "../../components/DeleteClientModal";
 import { RefreshButton } from "../../components/RefreshButton";
-import { HealthBadge } from "../../components/status";
+import { HealthBadge, HealthSelect } from "../../components/status";
 import { Badge, Button, Card, Field, Modal, PageHeader, Spinner, useToast } from "../../components/ui";
 import { api, ApiError } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
@@ -141,6 +141,7 @@ export default function DevicesPage() {
   const [q, setQ] = useState("");
   const [proto, setProto] = useState("");
   const [vendorFilter, setVendorFilter] = useState("");
+  const [health, setHealth] = useState("");
   const [form, setForm] = useState<FormState | null>(null);
   const [cfgFor, setCfgFor] = useState<Client | null>(null);
 
@@ -148,7 +149,14 @@ export default function DevicesPage() {
     queryKey: ["clients", "network", q],
     queryFn: () => api.get<Client[]>("/clients", { q, kind: "network" }),
     // MikroTik (coletado por SSH) tem menu próprio
-    select: (rows) => rows.filter((c) => c.protocol !== "ssh" && (!proto || c.protocol === proto) && (!vendorFilter || c.vendor === vendorFilter)),
+    select: (rows) =>
+      rows.filter(
+        (c) =>
+          c.protocol !== "ssh" &&
+          (!proto || c.protocol === proto) &&
+          (!vendorFilter || c.vendor === vendorFilter) &&
+          (!health || c.health === health),
+      ),
   });
   const ftpAccounts = useQuery({
     queryKey: ["ftp-account-options"],
@@ -221,6 +229,7 @@ export default function DevicesPage() {
             </option>
           ))}
         </select>
+        <HealthSelect value={health} onChange={setHealth} />
       </Card>
 
       <Card className="overflow-x-auto p-0">

@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { DeleteClientModal } from "../../components/DeleteClientModal";
 import { RefreshButton } from "../../components/RefreshButton";
-import { HealthBadge } from "../../components/status";
+import { HealthBadge, HealthSelect } from "../../components/status";
 import { Badge, Button, Card, Field, Modal, PageHeader, Spinner, useToast } from "../../components/ui";
 import { WindowsTokenModal } from "./WindowsTokenModal";
 import { api, ApiError } from "../../lib/api";
@@ -185,6 +185,7 @@ export default function ClientsPage() {
   const [delFor, setDelFor] = useState<Client | null>(null);
   const toast = useToast();
   const [q, setQ] = useState("");
+  const [health, setHealth] = useState("");
   const [form, setForm] = useState<FormState | null>(null);
   const [agentFor, setAgentFor] = useState<Client | null>(null);
   const [winFor, setWinFor] = useState<Client | null>(null);
@@ -192,6 +193,7 @@ export default function ClientsPage() {
   const list = useQuery({
     queryKey: ["clients", "server", q],
     queryFn: () => api.get<Client[]>("/clients", { q, kind: "server" }),
+    select: (rows) => rows.filter((c) => !health || c.health === health),
   });
   const invalidate = () => qc.invalidateQueries({ queryKey: ["clients"] });
 
@@ -234,13 +236,14 @@ export default function ClientsPage() {
         }
       />
 
-      <Card className="mb-3">
+      <Card className="mb-3 flex flex-wrap gap-2">
         <input
           className="input max-w-xs"
           placeholder="Buscar por nome, identificador ou hostname…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
+        <HealthSelect value={health} onChange={setHealth} />
       </Card>
 
       <Card className="overflow-x-auto p-0">

@@ -43,6 +43,19 @@ export function HealthBadge({ health }: { health: Health }) {
   return <Badge tone={tone}>{label}</Badge>;
 }
 
+export function HealthSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <select className="input max-w-[12rem]" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Situação">
+      <option value="">Todas as situações</option>
+      {(Object.keys(HEALTH) as Health[]).map((h) => (
+        <option key={h} value={h}>
+          {HEALTH[h][0]}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function ComponentStatusBadge({ status }: { status: string | null }) {
   if (status === "ok") return <Badge tone="green">ok</Badge>;
   if (status === "warning") return <Badge tone="amber">aviso</Badge>;
