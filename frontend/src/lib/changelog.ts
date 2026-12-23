@@ -16,6 +16,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Usuários de acesso: cada fabricante tem os seus. Os já cadastrados continuam no MikroTik; os do Ubiquiti aceitam a senha que o rádio já usa, sem as restrições de caracteres do RouterOS.",
       "Coletor: os registros do log passam a se chamar ssh_pull_ok, ssh_pull_failed, ssh_pull_no_public_key e ssh_pull_record_error (antes mikrotik_…) e trazem o fabricante. Atualize alertas ou filtros que procurem os nomes antigos.",
       "Filtros: FTP/TFTP filtra por envio, tipo (fabricante) e situação; Servidores, MikroTik e Ubiquiti, por situação; Backups, por tipo e envio.",
+      "Agente 1.5.1: o install.sh confere o crontab de forma confiável e não acrescenta o agendamento de novo quando ele já existe. Atualizar é opcional.",
     ],
   },
   {

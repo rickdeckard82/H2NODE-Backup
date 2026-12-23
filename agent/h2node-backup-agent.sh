@@ -32,7 +32,7 @@ umask 077
 # devolver variáveis). Funciona porque o script não tem controle de jobs.
 shopt -s lastpipe
 
-AGENT_VERSION="1.5.0"
+AGENT_VERSION="1.5.1"
 CONF_DIR="/etc/h2node-backup"
 # PULSE_BACKUP_CONF: nome da variável antes do rebranding (Pulse Backup → H2NODE Backup).
 CONF_FILE="${H2NODE_BACKUP_CONF:-${PULSE_BACKUP_CONF:-$CONF_DIR/agent.conf}}"
